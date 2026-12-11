@@ -24,13 +24,13 @@ void renderDaylight() {
       if (clock.length()) {
         useFont(s, R_TIME);
         s.setTextColor(pal.text, pal.bg);
-        s.drawString(clock.c_str(), x - ox, 26 - oy);
+        drawText(s, clock.c_str(), x - ox, 26 - oy);
         x -= s.textWidth(clock.c_str()) + 12;
       }
       useFont(s, R_LABEL);
       s.setTextColor(warn.length() ? pal.word[1] : pal.faint, pal.bg);
       String r = warn.length() ? warn : right;
-      s.drawString(r.c_str(), x - ox, 27 - oy);
+      drawText(s, r.c_str(), x - ox, 27 - oy);
       int rightEdge = x - s.textWidth(r.c_str()) - 16;
 
       // Pill
@@ -41,7 +41,7 @@ void renderDaylight() {
       aaRoundRect(s, -ox, 7 - oy, pw, 38, 19, pb);
       s.setTextColor(pf, pb);
       s.setTextDatum(textdatum_t::middle_center);
-      s.drawString(word.c_str(), pw / 2 - ox, 26 - oy);
+      drawText(s, word.c_str(), pw / 2 - ox, 26 - oy);
 
       // Advice, smaller if it's long
       s.setTextColor(pal.advice, pal.bg);
@@ -67,25 +67,25 @@ void renderDaylight() {
       useFont(s, R_LABELB);
       s.setTextDatum(textdatum_t::top_left);
       s.setTextColor(pal.sub, pal.card);
-      s.drawString(upperText(metricShort(m)).c_str(), 14 - ox, 13 - oy);
+      drawText(s, upperText(metricShort(m)).c_str(), 14 - ox, 13 - oy);
       s.setTextDatum(textdatum_t::top_right);
       s.setTextColor(l == LV_NA ? pal.faint : pal.word[l], pal.card);
-      s.drawString(w.c_str(), DL_W - 14 - ox, 13 - oy);
+      drawText(s, w.c_str(), DL_W - 14 - ox, 13 - oy);
 
       useFont(s, R_VAL);
       s.setTextColor(pal.text, pal.card);
       s.setTextDatum(textdatum_t::baseline_center);
-      s.drawString(val.c_str(), 122 - ox, 150 - oy);
+      drawText(s, val.c_str(), 122 - ox, 150 - oy);
       useFont(s, R_LABEL);
       s.setTextColor(pal.faint, pal.card);
-      s.drawString(metricUnit(m), 122 - ox, 169 - oy);
+      drawText(s, metricUnit(m), 122 - ox, 169 - oy);
 
       useFont(s, R_SCALE);
       s.setTextColor(pal.faint, pal.card);
       s.setTextDatum(textdatum_t::baseline_left);
-      s.drawString(fmtNum(METRICS[m].gLo, 0).c_str(), 30 - ox, 174 - oy);
+      drawText(s, fmtNum(METRICS[m].gLo, 0).c_str(), 30 - ox, 174 - oy);
       s.setTextDatum(textdatum_t::baseline_right);
-      s.drawString(fmtNum(METRICS[m].gHi, 0).c_str(), 214 - ox, 174 - oy);
+      drawText(s, fmtNum(METRICS[m].gHi, 0).c_str(), 214 - ox, 174 - oy);
 
       // Dial last: text paints its own background box, which mustn't cover it
       drawDial(s, 122.0f - ox, 152.0f - oy, 82, 10, m, v, pal.card);

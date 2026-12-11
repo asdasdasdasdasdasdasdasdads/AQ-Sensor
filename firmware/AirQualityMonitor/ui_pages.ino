@@ -10,9 +10,9 @@ void renderMain() {
   refreshPal();
   char key[32];
   int lv = settings.style == ST_GLANCE ? (sensorOk ? (int)overall : 0) : 0;
-  snprintf(key, sizeof key, "%d/%d/%d/%d/%d/%d", settings.style, darkNow ? 1 : 0, settings.lang,
-           settings.rude ? 1 : 0, lv, flashOn ? 1 : 0);
-  bool full = frameKey != key;             // style, theme, language, Glance tint or flash changed
+  snprintf(key, sizeof key, "%d/%d/%d/%d/%d", settings.style, darkNow ? 1 : 0, settings.lang,
+           settings.rude ? 1 : 0, lv);
+  bool full = frameKey != key;             // style, theme, language or Glance tint changed
   if (full) {
     frameKey = key;
     for (auto& s : sig) s = "";
@@ -27,6 +27,7 @@ void renderMain() {
   if (full) {
     recordRects = false;
     fillOutsideRects(pal.bg);
+    if (flashOn) drawFlashFrame(true);     // the gap fill just painted over it
   }
 }
 
@@ -37,14 +38,14 @@ void pageTitle(LGFX_Sprite& s, int ox, int oy, const char* title) {
   useFont(s, R_TITLE);
   s.setTextColor(pal.text, pal.bg);
   s.setTextDatum(textdatum_t::middle_left);
-  s.drawString(title, 24 - ox, 44 - oy);
+  drawText(s, title, 24 - ox, 44 - oy);
 }
 
 void drawLines(LGFX_Sprite& s, int ox, int oy, int x, int y, const char* const* lines, int n, int step, uint32_t colour) {
   useFont(s, R_BODY);
   s.setTextColor(colour, pal.bg);
   s.setTextDatum(textdatum_t::middle_left);
-  for (int i = 0; i < n; i++) s.drawString(lines[i], x - ox, y + i * step - oy);
+  for (int i = 0; i < n; i++) drawText(s, lines[i], x - ox, y + i * step - oy);
 }
 
 uint32_t graphLineColour() {
@@ -79,15 +80,15 @@ void renderGraph() {
     useFont(s, R_TITLE);
     s.setTextColor(pal.text, pal.card);
     s.setTextDatum(textdatum_t::middle_left);
-    s.drawString(metricTitle(m), 32 - ox, 44 - oy);
+    drawText(s, metricTitle(m), 32 - ox, 44 - oy);
     useFont(s, R_LABEL);
     s.setTextColor(pal.sub, pal.card);
-    s.drawString(tr(S_PAST24), 32 - ox, 76 - oy);
+    drawText(s, tr(S_PAST24), 32 - ox, 76 - oy);
 
     useFont(s, R_BODYB);
     s.setTextColor(nowLv == LV_NA ? pal.sub : pal.word[nowLv], pal.card);
     s.setTextDatum(textdatum_t::middle_right);
-    s.drawString(now.c_str(), 768 - ox, 44 - oy);
+    drawText(s, now.c_str(), 768 - ox, 44 - oy);
 
     const int px0 = 96, px1 = 760, py0 = 100, py1 = 400;
     useFont(s, R_LABEL);
@@ -95,7 +96,7 @@ void renderGraph() {
 
     if (!haveData) {
       s.setTextDatum(textdatum_t::middle_center);
-      s.drawString(tr(S_NOT_ENOUGH_DATA), 400 - ox, 250 - oy);
+      drawText(s, tr(S_NOT_ENOUGH_DATA), 400 - ox, 250 - oy);
     } else {
       auto Y = [&](float v) { return (int)lroundf(py1 - (v - lo) / (hi - lo) * (py1 - py0)); };
       uint32_t grid = blend(pal.text, pal.card, 0.14f);
@@ -104,7 +105,7 @@ void renderGraph() {
         float v = lo + (hi - lo) * g / 4.0f;
         int yy = Y(v);
         s.drawFastHLine(px0 - ox, yy - oy, px1 - px0, grid);
-        s.drawString(fmtNum(v, (hi - lo) < 10 ? 1 : 0).c_str(), px0 - 10 - ox, yy - oy);
+        drawText(s, fmtNum(v, (hi - lo) < 10 ? 1 : 0).c_str(), px0 - 10 - ox, yy - oy);
       }
       // Threshold lines (dashed)
       float th[2] = {d.a, d.b};
@@ -119,7 +120,7 @@ void renderGraph() {
         int xx = px0 + (px1 - px0) * k / 4;
         s.drawFastVLine(xx - ox, py0 - oy, py1 - py0, grid);
         s.setTextDatum(k == 0 ? textdatum_t::top_left : k == 4 ? textdatum_t::top_right : textdatum_t::top_center);
-        s.drawString(xl[k], xx - ox, py1 + 10 - oy);
+        drawText(s, xl[k], xx - ox, py1 + 10 - oy);
       }
       uint32_t lc = graphLineColour();
       for (int i = 1; i < n; i++) {
@@ -133,7 +134,7 @@ void renderGraph() {
     useFont(s, R_LABEL);
     s.setTextColor(pal.faint, pal.card);
     s.setTextDatum(textdatum_t::baseline_right);
-    s.drawString(tr(S_TAP_BACK), 768 - ox, 458 - oy);
+    drawText(s, tr(S_TAP_BACK), 768 - ox, 458 - oy);
   });
 }
 
@@ -182,7 +183,8 @@ String locationLine() {
 }
 
 String versionLine() {
-  return String(tr(S_VERSION)) + " " + FW_VERSION + "  ·  " + (strlen(UPDATE_REPO) ? tr(S_UPDATES_ON) : tr(S_UPDATES_OFF));
+  return String(tr(S_VERSION)) + " " + FW_VERSION + "  ·  " + (strlen(UPDATE_REPO) ? tr(S_UPDATES_ON) : tr(S_UPDATES_OFF))
+         + "  ·  " + tr(S_DISPLAY_MODE) + " " + (char)('A' + settings.lcdMode);
 }
 
 String themeInfoLine() {
@@ -232,7 +234,7 @@ void renderSettings() {
       useFont(s, R_BODYB);
       s.setTextColor(pal.word[1], pal.bg);
       s.setTextDatum(textdatum_t::middle_right);
-      s.drawString(toast.c_str(), 608 - ox, 44 - oy);
+      drawText(s, toast.c_str(), 608 - ox, 44 - oy);
     }
     for (int t = 0; t < 2; t++) {
       bool sel = t == settingsTab;
@@ -251,18 +253,19 @@ void renderSettings() {
           useFont(s, R_TITLE);
           s.setTextColor(pal.btnText, pm);
           s.setTextDatum(textdatum_t::middle_center);
-          s.drawString("-", r[0] + 36 - ox, r[1] + r[3] / 2 - oy);
-          s.drawString("+", r[0] + r[2] - 36 - ox, r[1] + r[3] / 2 - oy);
+          drawText(s, "-", r[0] + 36 - ox, r[1] + r[3] / 2 - oy);
+          drawText(s, "+", r[0] + r[2] - 36 - ox, r[1] + r[3] / 2 - oy);
           useFont(s, R_BODYB);
           s.setTextColor(pal.btnText, pal.btn);
-          s.drawString(labels[row][col].c_str(), r[0] + r[2] / 2 - ox, r[1] + r[3] / 2 - oy);
+          drawText(s, labels[row][col].c_str(), r[0] + r[2] / 2 - ox, r[1] + r[3] / 2 - oy);
         }
       }
     }
     useFont(s, R_LABEL);
     s.setTextColor(pal.sub, pal.bg);
     s.setTextDatum(textdatum_t::middle_left);
-    for (int i = 0; i < ni; i++) s.drawString(info[i].c_str(), 24 - ox, 362 + i * 24 - oy);
+    for (int i = 0; i < ni; i++) drawText(s, info[i].c_str(), 24 - ox, 362 + i * 24 - oy);
+    versionLineY = 362 + (ni - 1) * 24;     // the version line is always last
   });
 }
 
@@ -281,7 +284,7 @@ void renderCal() {
     useFont(s, R_TITLE);
     s.setTextColor(pal.text, pal.bg);
     s.setTextDatum(textdatum_t::middle_left);
-    s.drawString(reading.c_str(), 24 - ox, 324 - oy);
+    drawText(s, reading.c_str(), 24 - ox, 324 - oy);
     drawButton(s, ox, oy, BTN_DOCAL[0], BTN_DOCAL[1], BTN_DOCAL[2], BTN_DOCAL[3], tr(S_CAL_NOW), pal.zone[0], pal.bg);
     drawButton(s, ox, oy, BTN_CANCEL[0], BTN_CANCEL[1], BTN_CANCEL[2], BTN_CANCEL[3], tr(S_CANCEL), pal.btn, pal.btnText);
   });
@@ -304,7 +307,7 @@ void renderWifi() {
     useFont(s, R_BODYB);
     s.setTextColor(conn ? pal.word[0] : pal.text, pal.bg);
     s.setTextDatum(textdatum_t::middle_left);
-    s.drawString(st, 24 - ox, 340 - oy);
+    drawText(s, st, 24 - ox, 340 - oy);
     drawButton(s, ox, oy, BTN_CANCEL[0], BTN_CANCEL[1], BTN_CANCEL[2], BTN_CANCEL[3],
                conn ? tr(S_DONE) : tr(S_CANCEL), pal.accentBg, pal.accentFg);
   });
@@ -320,6 +323,7 @@ void renderCurrent() {
     case SCR_SETTINGS: renderSettings(); break;
     case SCR_CAL:      renderCal();      break;
     case SCR_WIFI:     renderWifi();     break;
+    case SCR_TEST:     renderTest();     break;
   }
 }
 
@@ -389,6 +393,50 @@ void toggleAsc() {
 }
 
 // ============================================================================
+//  Display test (tap the version line in settings): fine stripes and small
+//  text on black, to see whether colour fringes come from the signal timing.
+//  "Next mode" tries the next timing (LGFX::setTiming) and restarts.
+// ============================================================================
+void renderTest() {
+  char title[64];
+  snprintf(title, sizeof title, "%s  -  %s %c (%d MHz, %s)", tr(S_TEST_TITLE), tr(S_DISPLAY_MODE),
+           'A' + settings.lcdMode, (settings.lcdMode & 2) ? 14 : 16, tr((settings.lcdMode & 1) ? S_EDGE_RISE : S_EDGE_FALL));
+  pushElement(0, 0, 800, 480, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
+    useFont(s, R_BODYB);
+    s.setTextColor(pal.text, pal.bg);
+    s.setTextDatum(textdatum_t::middle_left);
+    drawText(s, title, 24 - ox, 36 - oy);
+    useFont(s, R_LABEL);
+    s.setTextColor(pal.sub, pal.bg);
+    drawText(s, tr(S_TEST_HINT), 24 - ox, 68 - oy);
+
+    // Black strip with white stripes: 1 px lines far apart, 1 px lines close,
+    // 2 px lines, and a solid block
+    s.fillRect(24 - ox, 92 - oy, 752, 270, 0x000000);
+    for (int i = 0; i < 16; i++) s.fillRect(44 + i * 12 - ox, 104 - oy, 1, 70, 0xFFFFFF);
+    for (int i = 0; i < 30; i++) s.fillRect(250 + i * 4 - ox, 104 - oy, 1, 70, 0xFFFFFF);
+    for (int i = 0; i < 16; i++) s.fillRect(390 + i * 6 - ox, 104 - oy, 2, 70, 0xFFFFFF);
+    s.fillRect(500 - ox, 104 - oy, 60, 70, 0xFFFFFF);
+    s.fillRect(580 - ox, 104 - oy, 60, 70, 0x808080);
+    s.fillRect(660 - ox, 104 - oy, 100, 70, 0x94A3B8);
+    // Small text, white and grey, on black
+    useFont(s, R_BODY);
+    s.setTextColor(0xFFFFFF, 0x000000);
+    drawText(s, "681 ppm  3,8 \xC2\xB5g/m\xC2\xB3  101 indeks  22,0 \xC2\xB0" "C", 44 - ox, 214 - oy);
+    s.setTextColor(0x94A3B8, 0x000000);
+    drawText(s, "681 ppm  3,8 \xC2\xB5g/m\xC2\xB3  101 indeks  22,0 \xC2\xB0" "C", 44 - ox, 250 - oy);
+    useFont(s, R_LABEL);
+    s.setTextColor(0xFFFFFF, 0x000000);
+    drawText(s, "Indeks VOC  \xC2\xB7  Dobrze  \xC2\xB7  Temperatura  \xC2\xB7  Wilgotno\xC5\x9B\xC4\x87", 44 - ox, 290 - oy);
+    s.setTextColor(0x94A3B8, 0x000000);
+    drawText(s, "Indeks VOC  \xC2\xB7  Dobrze  \xC2\xB7  Temperatura  \xC2\xB7  Wilgotno\xC5\x9B\xC4\x87", 44 - ox, 322 - oy);
+
+    drawButton(s, ox, oy, BTN_DOCAL[0], BTN_DOCAL[1], BTN_DOCAL[2], BTN_DOCAL[3], tr(S_TEST_NEXT), pal.accentBg, pal.accentFg);
+    drawButton(s, ox, oy, BTN_CANCEL[0], BTN_CANCEL[1], BTN_CANCEL[2], BTN_CANCEL[3], tr(S_BACK), pal.btn, pal.btnText);
+  });
+}
+
+// ============================================================================
 //  Touch handling
 // ============================================================================
 void onTap(int x, int y) {
@@ -408,6 +456,7 @@ void onTap(int x, int y) {
 
     case SCR_SETTINGS: {
       if (hitRect(x, y, BTN_BACK)) { goTo(SCR_MAIN); break; }
+      if (x < 560 && abs(y - versionLineY) <= 12) { goTo(SCR_TEST); break; }   // display test
       for (int t = 0; t < 2; t++)
         if (hitRect(x, y, TAB_RECT[t])) { settingsTab = t; renderSettings(); return; }
       for (int row = 0; row < 3; row++) {
@@ -454,6 +503,21 @@ void onTap(int x, int y) {
     case SCR_CAL:
       if (hitRect(x, y, BTN_DOCAL))       { if (sensorOk) doCalibrate(); else showToast(tr(S_NO_SENSOR_TOAST)); goTo(SCR_SETTINGS); }
       else if (hitRect(x, y, BTN_CANCEL)) { goTo(SCR_SETTINGS); }
+      break;
+
+    case SCR_TEST:
+      if (hitRect(x, y, BTN_DOCAL)) {                  // next display timing: save, restart, come back here
+        settings.lcdMode = (settings.lcdMode + 1) & 3;
+        saveSettings();
+        char m[2] = {(char)('A' + settings.lcdMode), 0};
+        drawMessage(tr(S_DISPLAY_MODE), m, tr(S_RESTARTING));
+        bootToTest = BOOT_TO_TEST;
+        delay(1200);
+        ESP.restart();
+      } else if (hitRect(x, y, BTN_CANCEL)) {
+        settingsTab = 1;
+        goTo(SCR_SETTINGS);
+      }
       break;
 
     case SCR_WIFI:
