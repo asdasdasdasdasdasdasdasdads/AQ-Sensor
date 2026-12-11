@@ -413,7 +413,7 @@ void testBox(LGFX_Sprite& s, int x, int y, int w, int h, uint32_t c, int kind) {
 }
 
 void renderTest() {
-  static const StrId DRIVE[4] = {S_DRIVE_NORMAL, S_DRIVE_WEAK, S_DRIVE_STRONG, S_DRIVE_NORMAL};
+  static const StrId DRIVE[4] = {S_DRIVE_NORMAL, S_DRIVE_STRONG, S_DRIVE_WEAK, S_DRIVE_NORMAL};
   char title[80];
   snprintf(title, sizeof title, "%s  -  %s %c (%d MHz, %s)", tr(S_TEST_TITLE), tr(S_DISPLAY_MODE),
            'A' + settings.lcdMode, settings.lcdMode == 3 ? 12 : 16, tr(DRIVE[settings.lcdMode]));

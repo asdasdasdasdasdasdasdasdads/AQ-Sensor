@@ -59,7 +59,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 6;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 7;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -161,7 +161,7 @@ public:
       c.vsync_polarity = 0; c.vsync_front_porch = 8; c.vsync_pulse_width = 4; c.vsync_back_porch = 8;
       c.pclk_active_neg = 1;
       c.de_idle_high    = 0;
-      c.pclk_idle_high  = 0;
+      c.pclk_idle_high  = 1;   // LovyanGFX: this sets the output clock edge (see setTiming)
       _bus.config(c);
     }
     _panel.setBus(&_bus);
@@ -169,24 +169,28 @@ public:
   }
 
   // Display signal settings, chosen on the display test screen (tap the
-  // version line in settings). Mode 0 = Waveshare's own settings.
-  //   0: 16 MHz, normal pin drive    1: 16 MHz, weakest pin drive (5 mA)
-  //   2: 16 MHz, strongest drive (40 mA)    3: 12 MHz, normal drive
-  // (Switching the clock edge and 14 MHz made no visible difference.)
+  // version line in settings).
+  //   0: the fix - pixel data changes on the clock edge the panel doesn't read
+  //   1: the old setting, for comparison (data changed as the panel read it,
+  //      which turned pixels black or red wherever many bits changed at once)
+  //   2: the fix plus weakest pin drive     3: the fix at 12 MHz
+  // LovyanGFX 1.3.1 ignores pclk_active_neg and sets the output clock edge
+  // from pclk_idle_high instead, so that is the flag to set. (ESP-IDF sets the
+  // same register from pclk_active_neg, which Waveshare sets to 1.)
   void setTiming(int mode) {
     auto c = _bus.config();
-    c.freq_write      = mode == 3 ? 12000000 : 16000000;
-    c.pclk_active_neg = 1;
+    c.freq_write     = mode == 3 ? 12000000 : 16000000;
+    c.pclk_idle_high = mode == 1 ? 0 : 1;
     _bus.config(c);
   }
   // Call after init(): pin drive strength for the 16 data lines and the clock
   void setDrive(int mode) {
-    if (mode != 1 && mode != 2) return;
+    if (mode != 2) return;
     static const gpio_num_t PINS[] = {
       GPIO_NUM_14, GPIO_NUM_38, GPIO_NUM_18, GPIO_NUM_17, GPIO_NUM_10,
       GPIO_NUM_39, GPIO_NUM_0,  GPIO_NUM_45, GPIO_NUM_48, GPIO_NUM_47, GPIO_NUM_21,
       GPIO_NUM_1,  GPIO_NUM_2,  GPIO_NUM_42, GPIO_NUM_41, GPIO_NUM_40, GPIO_NUM_7 };
-    for (gpio_num_t p : PINS) gpio_set_drive_capability(p, mode == 1 ? GPIO_DRIVE_CAP_0 : GPIO_DRIVE_CAP_3);
+    for (gpio_num_t p : PINS) gpio_set_drive_capability(p, GPIO_DRIVE_CAP_0);
   }
 };
 
@@ -604,7 +608,7 @@ void loadSettings() {
   settings.theme          = prefs.getUChar("theme", TM_AUTO);
   settings.lang           = prefs.getUChar("lang", L_PL);
   settings.rude           = prefs.getBool("rude", false);
-  settings.lcdMode        = prefs.getUChar("lcd", 0) & 3;
+  settings.lcdMode        = prefs.getUChar("lcd2", 0) & 3;   // new key: earlier test modes meant something else
   if (settings.night >= NIGHT_PRESET_COUNT) settings.night = NIGHT_DEFAULT;
   if (settings.style >= ST_COUNT)           settings.style = ST_GLANCE;
   if (settings.theme >= TM_COUNT)           settings.theme = TM_AUTO;
@@ -624,5 +628,5 @@ void saveSettings() {
   prefs.putUChar("theme", settings.theme);
   prefs.putUChar("lang", settings.lang);
   prefs.putBool("rude", settings.rude);
-  prefs.putUChar("lcd", settings.lcdMode);
+  prefs.putUChar("lcd2", settings.lcdMode);
 }
