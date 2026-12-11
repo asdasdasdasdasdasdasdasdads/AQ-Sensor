@@ -59,7 +59,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 8;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 9;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -169,36 +169,27 @@ public:
   }
 
   // Display signal settings, chosen on the display test screen (tap the
-  // version line in settings).
-  //   0: the fix - pixel data changes on the clock edge the panel doesn't read
-  //   1: the old setting, for comparison (data changed as the panel read it,
-  //      which turned pixels black or red wherever many bits changed at once)
-  //   2: the fix plus weakest pin drive     3: the fix at 12 MHz
+  // version line in settings). All use the clock edge fix below; they differ
+  // in the pause either side of each line (front porch: after the line's
+  // last pixel, back porch: before its first), in clock ticks.
+  //   0: 8 / 8 (Waveshare's)   1: front 40   2: back 40   3: both 40
   // LovyanGFX 1.3.1 ignores pclk_active_neg and sets the output clock edge
   // from pclk_idle_high instead, so that is the flag to set. (ESP-IDF sets the
   // same register from pclk_active_neg, which Waveshare sets to 1.)
   void setTiming(int mode) {
     auto c = _bus.config();
-    c.freq_write     = mode == 3 ? 12000000 : 16000000;
-    c.pclk_idle_high = mode == 1 ? 0 : 1;
+    c.freq_write        = 16000000;
+    c.pclk_idle_high    = 1;
+    c.hsync_front_porch = (mode == 1 || mode == 3) ? 40 : 8;
+    c.hsync_back_porch  = (mode == 2 || mode == 3) ? 40 : 8;
     _bus.config(c);
   }
-  // Call after init(): pin drive strength for the 16 data lines and the clock
-  void setDrive(int mode) {
-    if (mode != 2) return;
-    static const gpio_num_t PINS[] = {
-      GPIO_NUM_14, GPIO_NUM_38, GPIO_NUM_18, GPIO_NUM_17, GPIO_NUM_10,
-      GPIO_NUM_39, GPIO_NUM_0,  GPIO_NUM_45, GPIO_NUM_48, GPIO_NUM_47, GPIO_NUM_21,
-      GPIO_NUM_1,  GPIO_NUM_2,  GPIO_NUM_42, GPIO_NUM_41, GPIO_NUM_40, GPIO_NUM_7 };
+};
     for (gpio_num_t p : PINS) gpio_set_drive_capability(p, GPIO_DRIVE_CAP_0);
   }
 };
 
 LGFX lcd;
-// The panel reads the last pixel of every line as the signal drops to the
-// blanking level, so anything but black there shows as a column of speckled
-// pixels down the right edge (most visible on dark themes). Keep it black.
-const int EDGE_X = 799;
 LGFX_Sprite piece(&lcd);   // small reusable off-screen buffer (see pushElement)
 LGFX_Sprite textBuf;       // one line of text at a time (see drawText)
 
@@ -271,7 +262,7 @@ enum StrId {
   S_CLEAN_FAN, S_CALIBRATE, S_ASC, S_ON, S_OFF, S_TEMP_OFFSET, S_WIFI_SETUP, S_CHECK_UPDATE,
   S_SENSOR, S_SENSOR_OK, S_SENSOR_NONE, S_SENSOR_FAULT, S_SENSOR_FAN, S_FAN_CLEANED, S_FAN_AUTO,
   S_WIFI, S_WIFI_CONNECTED, S_WIFI_NOT_CONNECTED, S_WIFI_NOT_SET, S_NEEDS_WIFI_CLOCK,
-  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_DISPLAY_MODE, S_RESTARTING, S_TEST_TITLE, S_TEST_HINT, S_TEST_NEXT, S_DRIVE_NORMAL, S_DRIVE_WEAK, S_DRIVE_STRONG, S_UPDATES_ON, S_UPDATES_OFF,
+  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_DISPLAY_MODE, S_RESTARTING, S_TEST_TITLE, S_TEST_HINT, S_TEST_NEXT, S_PORCH_0, S_PORCH_1, S_PORCH_2, S_PORCH_3, S_UPDATES_ON, S_UPDATES_OFF,
   S_AUTO_THEME_INFO, S_AUTO_THEME_NOCLOCK,
   S_OUTSIDE, S_OUTSIDE_LABEL, S_POLLEN, S_NOW, S_PAST24, S_TAP_BACK, S_NOT_ENOUGH_DATA,
   S_H24_AGO, S_H18, S_H12, S_H6, S_HNOW,
@@ -431,7 +422,6 @@ void setup() {
   touchInit();
   lcd.setTiming(settings.lcdMode);
   lcd.init();
-  lcd.setDrive(settings.lcdMode);
   fontsInit();
   updateTheme(true);
   lcd.fillScreen(pal.bg);
@@ -612,7 +602,7 @@ void loadSettings() {
   settings.theme          = prefs.getUChar("theme", TM_AUTO);
   settings.lang           = prefs.getUChar("lang", L_PL);
   settings.rude           = prefs.getBool("rude", false);
-  settings.lcdMode        = prefs.getUChar("lcd2", 0) & 3;   // new key: earlier test modes meant something else
+  settings.lcdMode        = prefs.getUChar("lcd3", 0) & 3;   // new key: earlier test modes meant something else
   if (settings.night >= NIGHT_PRESET_COUNT) settings.night = NIGHT_DEFAULT;
   if (settings.style >= ST_COUNT)           settings.style = ST_GLANCE;
   if (settings.theme >= TM_COUNT)           settings.theme = TM_AUTO;
@@ -632,5 +622,5 @@ void saveSettings() {
   prefs.putUChar("theme", settings.theme);
   prefs.putUChar("lang", settings.lang);
   prefs.putBool("rude", settings.rude);
-  prefs.putUChar("lcd2", settings.lcdMode);
+  prefs.putUChar("lcd3", settings.lcdMode);
 }

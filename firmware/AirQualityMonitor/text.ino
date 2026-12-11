@@ -50,12 +50,13 @@ const char* tr(StrId id) {
     case S_DISPLAY_MODE:       return PE("Tryb ekranu", "Display mode");
     case S_RESTARTING:         return PE("Uruchamiam ponownie...", "Restarting...");
     case S_TEST_TITLE:         return PE("Test ekranu", "Display test");
-    case S_TEST_HINT:          return PE("Pola 2-3 jak 1? Pola 5-6 jak 4? Paski płynne, szary bez różu?",
-                                         "Boxes 2-3 like 1? 5-6 like 4? Ramps smooth, grey not pink?");
+    case S_TEST_HINT:          return PE("Krawędzie: biała linia z lewej u góry? Z prawej biała, potem czerwona?",
+                                         "Edges: white line top left? Right edge white, then red?");
     case S_TEST_NEXT:          return PE("Następny tryb", "Next mode");
-    case S_DRIVE_NORMAL:       return PE("poprawka", "fix");
-    case S_DRIVE_WEAK:         return PE("poprawka, słaby sygnał", "fix, weak drive");
-    case S_DRIVE_STRONG:       return PE("stare ustawienie", "old setting");
+    case S_PORCH_0:            return PE("przerwy 8/8", "gaps 8/8");
+    case S_PORCH_1:            return PE("przerwa po linii 40", "gap after line 40");
+    case S_PORCH_2:            return PE("przerwa przed linią 40", "gap before line 40");
+    case S_PORCH_3:            return PE("obie przerwy 40", "both gaps 40");
     case S_UPDATES_ON:         return PE("aktualizacje: co noc", "updates: nightly");
     case S_UPDATES_OFF:        return PE("aktualizacje: wyłączone", "updates: off");
     case S_AUTO_THEME_INFO:    return PE("Motyw auto: jasny od wschodu (%s) do zachodu słońca (%s)",

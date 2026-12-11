@@ -401,7 +401,7 @@ void toggleAsc() {
 //   - boxes 4-6: the same in white
 //   - ramps: grey, red, green, blue, each step one value brighter; any jump
 //     or wrong-coloured band means a data line is out of place
-//  "Next mode" tries the next signal setting (LGFX::setTiming/setDrive).
+//  "Next mode" tries the next signal setting (LGFX::setTiming).
 // ============================================================================
 void testBox(LGFX_Sprite& s, int x, int y, int w, int h, uint32_t c, int kind) {
   if (kind == 0) { s.fillRect(x, y, w, h, c); return; }
@@ -413,10 +413,10 @@ void testBox(LGFX_Sprite& s, int x, int y, int w, int h, uint32_t c, int kind) {
 }
 
 void renderTest() {
-  static const StrId DRIVE[4] = {S_DRIVE_NORMAL, S_DRIVE_STRONG, S_DRIVE_WEAK, S_DRIVE_NORMAL};
+  static const StrId PORCH[4] = {S_PORCH_0, S_PORCH_1, S_PORCH_2, S_PORCH_3};
   char title[80];
-  snprintf(title, sizeof title, "%s  -  %s %c (%d MHz, %s)", tr(S_TEST_TITLE), tr(S_DISPLAY_MODE),
-           'A' + settings.lcdMode, settings.lcdMode == 3 ? 12 : 16, tr(DRIVE[settings.lcdMode]));
+  snprintf(title, sizeof title, "%s  -  %s %c (%s)", tr(S_TEST_TITLE), tr(S_DISPLAY_MODE),
+           'A' + settings.lcdMode, tr(PORCH[settings.lcdMode]));
   pushElement(0, 0, 800, 480, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
     useFont(s, R_BODYB);
     s.setTextColor(pal.text, pal.bg);
@@ -454,6 +454,12 @@ void renderTest() {
 
     drawButton(s, ox, oy, BTN_DOCAL[0], BTN_DOCAL[1], BTN_DOCAL[2], BTN_DOCAL[3], tr(S_TEST_NEXT), pal.accentBg, pal.accentFg);
     drawButton(s, ox, oy, BTN_CANCEL[0], BTN_CANCEL[1], BTN_CANCEL[2], BTN_CANCEL[3], tr(S_BACK), pal.btn, pal.btnText);
+
+    // Edge markers, one pixel wide: the very first and very last columns.
+    // Top third white on both edges, middle third red on the right edge only.
+    s.drawFastVLine(0 - ox, 0 - oy, 160, 0xFFFFFF);
+    s.drawFastVLine(799 - ox, 0 - oy, 160, 0xFFFFFF);
+    s.drawFastVLine(799 - ox, 160 - oy, 160, 0xFF0000);
   });
 }
 
