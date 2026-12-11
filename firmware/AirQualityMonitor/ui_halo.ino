@@ -16,12 +16,12 @@ void renderHalo() {
       int x = 0;
       if (clock.length()) {
         useFont(s, R_TIME);
-        s.setTextColor(pal.text);
+        s.setTextColor(pal.text, pal.bg);
         s.drawString(clock.c_str(), -ox, 22 - oy);
         x = s.textWidth(clock.c_str()) + 12;
       }
       useFont(s, warn.length() ? R_LABEL : R_SUB);
-      s.setTextColor(warn.length() ? pal.word[1] : pal.sub);
+      s.setTextColor(warn.length() ? pal.word[1] : pal.sub, pal.bg);
       s.drawString((warn.length() ? warn : date).c_str(), x - ox, 26 - oy);
     });
   }
@@ -35,17 +35,8 @@ void renderHalo() {
     sig[1] = s1;
     pushElement(24, 99, 280, 280, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
       const float cx = 140 - ox, cy = 140 - oy, r = 104, w = 16;
-      arcStroke(s, cx, cy, r, 0, 2 * (float)M_PI, w, pal.border);          // track
-      // Quarter arcs centred on the diagonals: CO2 top-left, PM2.5 top-right, VOC bottom-right, NOx bottom-left
-      const float clockCentre[4] = {315, 45, 135, 225};
-      for (int k = 0; k < 4; k++) {
-        float c = (90 - clockCentre[k]) * (float)M_PI / 180;              // to maths angle
-        float half = 37 * (float)M_PI / 180;
-        uint32_t col = lv[k] == LV_NA ? pal.faint : pal.zone[lv[k]];
-        arcStroke(s, cx, cy, r, c + half, c - half, w, col);
-      }
       useFont(s, R_SMALL);
-      s.setTextColor(pal.sub);
+      s.setTextColor(pal.sub, pal.bg);
       s.setTextDatum(textdatum_t::top_left);     s.drawString(metricShort(M_CO2), 2 - ox, 6 - oy);
       s.setTextDatum(textdatum_t::top_right);    s.drawString(metricShort(M_PM25), 278 - ox, 6 - oy);
       s.setTextDatum(textdatum_t::bottom_right); s.drawString(metricShort(M_VOC), 278 - ox, 274 - oy);
@@ -62,12 +53,23 @@ void renderHalo() {
       int total = wordH + 8 + na * 20;
       int top = 140 - total / 2;
       useFont(s, wf);
-      s.setTextColor(overall == LV_NA ? pal.sub : pal.word[overall]);
+      s.setTextColor(overall == LV_NA ? pal.sub : pal.word[overall], pal.bg);
       s.setTextDatum(textdatum_t::top_center);
       s.drawString(word.c_str(), 140 - ox, top - oy);
       useFont(s, R_SUB);
-      s.setTextColor(pal.advice);
+      s.setTextColor(pal.advice, pal.bg);
       for (int i = 0; i < na; i++) s.drawString(al[i].c_str(), 140 - ox, top + wordH + 8 + i * 20 - oy);
+
+      // Ring last: text paints its own background box, which mustn't cover it
+      arcStroke(s, cx, cy, r, 0, 2 * (float)M_PI, w, pal.border);          // track
+      // Quarter arcs centred on the diagonals: CO2 top-left, PM2.5 top-right, VOC bottom-right, NOx bottom-left
+      const float clockCentre[4] = {315, 45, 135, 225};
+      for (int k = 0; k < 4; k++) {
+        float c = (90 - clockCentre[k]) * (float)M_PI / 180;              // to maths angle
+        float half = 37 * (float)M_PI / 180;
+        uint32_t col = lv[k] == LV_NA ? pal.faint : pal.zone[lv[k]];
+        arcStroke(s, cx, cy, r, c + half, c - half, w, col);
+      }
     });
   }
 
@@ -84,11 +86,11 @@ void renderHalo() {
     pushElement(24, 410, 280, 46, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
       if (!outLine.length()) return;
       useFont(s, R_SMALL);
-      s.setTextColor(pal.sub);
+      s.setTextColor(pal.sub, pal.bg);
       s.setTextDatum(textdatum_t::top_left);
       s.drawString(upperText(tr(S_OUTSIDE_LABEL)).c_str(), -ox, 2 - oy);
       useFont(s, R_BODY);
-      s.setTextColor(pal.text);
+      s.setTextColor(pal.text, pal.bg);
       s.drawString(outLine.c_str(), -ox, 20 - oy);
     });
   }
@@ -98,7 +100,7 @@ void renderHalo() {
     sig[3] = "x";
     pushElement(HA_RX, 24, HA_RW, 48, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
       useFont(s, R_SMALL);
-      s.setTextColor(pal.faint);
+      s.setTextColor(pal.faint, pal.bg);
       s.setTextDatum(textdatum_t::middle_left);
       s.drawString(tr(S_NOW), -ox, 26 - oy);
       s.setTextDatum(textdatum_t::middle_right);
@@ -121,22 +123,22 @@ void renderHalo() {
       uint32_t wc = l == LV_NA ? pal.faint : pal.word[l];
       useFont(s, R_LABEL);
       s.setTextDatum(textdatum_t::middle_left);
-      s.setTextColor(pal.sub);
+      s.setTextColor(pal.sub, pal.bg);
       const char* label = metricLong(m);
       s.drawString(label, -ox, 14 - oy);
       int lx = s.textWidth(label) + 8;
-      s.fillSmoothCircle(lx + 3 - ox, 14 - oy, 3, zc);
-      s.setTextColor(wc);
+      aaCircle(s, lx + 3 - ox, 14 - oy, 3, zc);
+      s.setTextColor(wc, pal.bg);
       s.drawString(w.c_str(), lx + 14 - ox, 14 - oy);
 
       useFont(s, R_VAL);
-      s.setTextColor(pal.text);
+      s.setTextColor(pal.text, pal.bg);
       s.setTextDatum(textdatum_t::baseline_left);
       s.drawString(val.c_str(), -ox, 54 - oy);
       int vx = s.textWidth(val.c_str()) + 6;
       const char* unit = (m == M_VOC || m == M_NOX) ? "" : metricUnit(m);
       useFont(s, R_SUB);
-      s.setTextColor(pal.sub);
+      s.setTextColor(pal.sub, pal.bg);
       s.drawString(unit, vx - ox, 54 - oy);
 
       drawSpark(s, HA_RW - 132 - ox, 12 - oy, 132, 40, m, zc);

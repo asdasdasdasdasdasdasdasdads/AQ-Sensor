@@ -59,7 +59,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 4;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 5;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -351,15 +351,21 @@ bool     touching = false, waitRelease = false;
 uint32_t touchStart = 0, lastTouchPoll = 0, lastDownAt = 0, ignoreUntil = 0;
 int      touchX = 0, touchY = 0;
 
-// --- IO expander, backlight, night mode, blinking
+// --- IO expander, backlight, night mode, flashing
 uint8_t  exioState = 0;
 uint8_t  gtAddr = 0;
 bool     backlightOn = false;
-bool     screenOff = false;      // backlight off on purpose (night or "screen off now")
+bool     screenOff = false;          // backlight off on purpose (night or "screen off now")
 bool     manualOff = false;      // switched off with "Screen off now" (until touched or morning)
 bool     wasNight  = false;
 uint32_t lastNightCheck = 0;
-bool     blinking  = false;      // "worse" stage: screen blinks once a second
+bool     flashOn   = false;      // "worse" stage: background is in its bright-red phase
+
+// Rectangles drawn during a full redraw of the main screen, so the gaps between
+// them can be filled afterwards instead of blanking the whole screen first
+bool     recordRects = false;
+int16_t  drawnRects[32][4];
+int      nDrawnRects = 0;
 
 // ============================================================================
 //  Setup / loop
@@ -536,7 +542,7 @@ void loop() {
     }
   }
 
-  // ---- Blink once a second while the air keeps getting worse ----
+  // ---- Flash the background once a second while the air keeps getting worse ----
   updateBlink();
 
   // ---- Leave graph/settings after a while untouched ----

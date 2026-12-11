@@ -10,16 +10,23 @@ void renderMain() {
   refreshPal();
   char key[32];
   int lv = settings.style == ST_GLANCE ? (sensorOk ? (int)overall : 0) : 0;
-  snprintf(key, sizeof key, "%d/%d/%d/%d/%d", settings.style, darkNow ? 1 : 0, settings.lang, settings.rude ? 1 : 0, lv);
-  if (frameKey != key) {                   // style, theme, language or Glance tint changed
+  snprintf(key, sizeof key, "%d/%d/%d/%d/%d/%d", settings.style, darkNow ? 1 : 0, settings.lang,
+           settings.rude ? 1 : 0, lv, flashOn ? 1 : 0);
+  bool full = frameKey != key;             // style, theme, language, Glance tint or flash changed
+  if (full) {
     frameKey = key;
     for (auto& s : sig) s = "";
-    pushElement(0, 0, 800, 480, pal.bg, [](LGFX_Sprite&, int, int) {});
+    recordRects = true;                    // redraw every part, then fill the gaps between them
+    nDrawnRects = 0;
   }
   switch (settings.style) {
     case ST_HALO:     renderHalo();     break;
     case ST_DAYLIGHT: renderDaylight(); break;
     default:          renderGlance();   break;
+  }
+  if (full) {
+    recordRects = false;
+    fillOutsideRects(pal.bg);
   }
 }
 
@@ -28,14 +35,14 @@ void renderMain() {
 // ============================================================================
 void pageTitle(LGFX_Sprite& s, int ox, int oy, const char* title) {
   useFont(s, R_TITLE);
-  s.setTextColor(pal.text);
+  s.setTextColor(pal.text, pal.bg);
   s.setTextDatum(textdatum_t::middle_left);
   s.drawString(title, 24 - ox, 44 - oy);
 }
 
 void drawLines(LGFX_Sprite& s, int ox, int oy, int x, int y, const char* const* lines, int n, int step, uint32_t colour) {
   useFont(s, R_BODY);
-  s.setTextColor(colour);
+  s.setTextColor(colour, pal.bg);
   s.setTextDatum(textdatum_t::middle_left);
   for (int i = 0; i < n; i++) s.drawString(lines[i], x - ox, y + i * step - oy);
 }
@@ -68,23 +75,23 @@ void renderGraph() {
   String now = String(tr(S_NOW)) + " " + fmtMetric(m, cur.v[m]) + " " + metricUnit(m);
 
   pushElement(0, 0, 800, 480, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
-    s.fillSmoothRoundRect(8 - ox, 8 - oy, 784, 464, 18, pal.card);
+    aaRoundRect(s, 8 - ox, 8 - oy, 784, 464, 18, pal.card);
     useFont(s, R_TITLE);
-    s.setTextColor(pal.text);
+    s.setTextColor(pal.text, pal.card);
     s.setTextDatum(textdatum_t::middle_left);
     s.drawString(metricTitle(m), 32 - ox, 44 - oy);
     useFont(s, R_LABEL);
-    s.setTextColor(pal.sub);
+    s.setTextColor(pal.sub, pal.card);
     s.drawString(tr(S_PAST24), 32 - ox, 76 - oy);
 
     useFont(s, R_BODYB);
-    s.setTextColor(nowLv == LV_NA ? pal.sub : pal.word[nowLv]);
+    s.setTextColor(nowLv == LV_NA ? pal.sub : pal.word[nowLv], pal.card);
     s.setTextDatum(textdatum_t::middle_right);
     s.drawString(now.c_str(), 768 - ox, 44 - oy);
 
     const int px0 = 96, px1 = 760, py0 = 100, py1 = 400;
     useFont(s, R_LABEL);
-    s.setTextColor(pal.faint);
+    s.setTextColor(pal.faint, pal.card);
 
     if (!haveData) {
       s.setTextDatum(textdatum_t::middle_center);
@@ -120,11 +127,11 @@ void renderGraph() {
         int k0 = HIST_N - n + i - 1, k1 = k0 + 1;
         int x0 = px0 + (long)(px1 - px0) * k0 / (HIST_N - 1);
         int x1 = px0 + (long)(px1 - px0) * k1 / (HIST_N - 1);
-        s.drawWideLine(x0 - ox, Y(pts[i - 1]) - oy, x1 - ox, Y(pts[i]) - oy, 1.2f, lc);
+        aaLine(s, x0 - ox, Y(pts[i - 1]) - oy, x1 - ox, Y(pts[i]) - oy, 1.2f, lc);
       }
     }
     useFont(s, R_LABEL);
-    s.setTextColor(pal.faint);
+    s.setTextColor(pal.faint, pal.card);
     s.setTextDatum(textdatum_t::baseline_right);
     s.drawString(tr(S_TAP_BACK), 768 - ox, 458 - oy);
   });
@@ -223,7 +230,7 @@ void renderSettings() {
     drawButton(s, ox, oy, BTN_BACK[0], BTN_BACK[1], BTN_BACK[2], BTN_BACK[3], tr(S_BACK), pal.accentBg, pal.accentFg);
     if (showToast) {
       useFont(s, R_BODYB);
-      s.setTextColor(pal.word[1]);
+      s.setTextColor(pal.word[1], pal.bg);
       s.setTextDatum(textdatum_t::middle_right);
       s.drawString(toast.c_str(), 608 - ox, 44 - oy);
     }
@@ -239,20 +246,21 @@ void renderSettings() {
         drawButton(s, ox, oy, r[0], r[1], r[2], r[3], labels[row][col].c_str(), pal.btn, pal.btnText);
         if (settingsTab == 1 && row == 1 && col == 1) {          // temp offset: - and + ends
           uint32_t pm = blend(pal.text, pal.btn, 0.14f);
-          s.fillSmoothRoundRect(r[0] - ox, r[1] - oy, 72, r[3], 14, pm);
-          s.fillSmoothRoundRect(r[0] + r[2] - 72 - ox, r[1] - oy, 72, r[3], 14, pm);
+          aaRoundRect(s, r[0] - ox, r[1] - oy, 72, r[3], 14, pm);
+          aaRoundRect(s, r[0] + r[2] - 72 - ox, r[1] - oy, 72, r[3], 14, pm);
           useFont(s, R_TITLE);
-          s.setTextColor(pal.btnText);
+          s.setTextColor(pal.btnText, pm);
           s.setTextDatum(textdatum_t::middle_center);
           s.drawString("-", r[0] + 36 - ox, r[1] + r[3] / 2 - oy);
           s.drawString("+", r[0] + r[2] - 36 - ox, r[1] + r[3] / 2 - oy);
           useFont(s, R_BODYB);
+          s.setTextColor(pal.btnText, pal.btn);
           s.drawString(labels[row][col].c_str(), r[0] + r[2] / 2 - ox, r[1] + r[3] / 2 - oy);
         }
       }
     }
     useFont(s, R_LABEL);
-    s.setTextColor(pal.sub);
+    s.setTextColor(pal.sub, pal.bg);
     s.setTextDatum(textdatum_t::middle_left);
     for (int i = 0; i < ni; i++) s.drawString(info[i].c_str(), 24 - ox, 362 + i * 24 - oy);
   });
@@ -271,7 +279,7 @@ void renderCal() {
     const char* lines[5] = { tr(S_CAL_1), tr(S_CAL_2), tr(S_CAL_3), tr(S_CAL_4), tr(S_CAL_5) };
     drawLines(s, ox, oy, 24, 110, lines, 5, 34, pal.sub);
     useFont(s, R_TITLE);
-    s.setTextColor(pal.text);
+    s.setTextColor(pal.text, pal.bg);
     s.setTextDatum(textdatum_t::middle_left);
     s.drawString(reading.c_str(), 24 - ox, 324 - oy);
     drawButton(s, ox, oy, BTN_DOCAL[0], BTN_DOCAL[1], BTN_DOCAL[2], BTN_DOCAL[3], tr(S_CAL_NOW), pal.zone[0], pal.bg);
@@ -294,7 +302,7 @@ void renderWifi() {
     const char* lines[6] = { l1, tr(S_WIFI_2), tr(S_WIFI_3), tr(S_WIFI_4), tr(S_WIFI_5), tr(S_WIFI_6) };
     drawLines(s, ox, oy, 24, 110, lines, 6, 34, pal.sub);
     useFont(s, R_BODYB);
-    s.setTextColor(conn ? pal.word[0] : pal.text);
+    s.setTextColor(conn ? pal.word[0] : pal.text, pal.bg);
     s.setTextDatum(textdatum_t::middle_left);
     s.drawString(st, 24 - ox, 340 - oy);
     drawButton(s, ox, oy, BTN_CANCEL[0], BTN_CANCEL[1], BTN_CANCEL[2], BTN_CANCEL[3],
