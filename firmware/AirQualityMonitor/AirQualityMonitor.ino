@@ -59,7 +59,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 5;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 6;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -168,15 +168,25 @@ public:
     setPanel(&_panel);
   }
 
-  // Display signal timing, chosen in settings (tap the version line) to test
-  // which one gives the cleanest text edges. 0 = Waveshare's default.
-  //   0: 16 MHz, falling edge   1: 16 MHz, rising edge
-  //   2: 14 MHz, falling edge   3: 14 MHz, rising edge
+  // Display signal settings, chosen on the display test screen (tap the
+  // version line in settings). Mode 0 = Waveshare's own settings.
+  //   0: 16 MHz, normal pin drive    1: 16 MHz, weakest pin drive (5 mA)
+  //   2: 16 MHz, strongest drive (40 mA)    3: 12 MHz, normal drive
+  // (Switching the clock edge and 14 MHz made no visible difference.)
   void setTiming(int mode) {
     auto c = _bus.config();
-    c.freq_write      = (mode & 2) ? 14000000 : 16000000;
-    c.pclk_active_neg = (mode & 1) ? 0 : 1;
+    c.freq_write      = mode == 3 ? 12000000 : 16000000;
+    c.pclk_active_neg = 1;
     _bus.config(c);
+  }
+  // Call after init(): pin drive strength for the 16 data lines and the clock
+  void setDrive(int mode) {
+    if (mode != 1 && mode != 2) return;
+    static const gpio_num_t PINS[] = {
+      GPIO_NUM_14, GPIO_NUM_38, GPIO_NUM_18, GPIO_NUM_17, GPIO_NUM_10,
+      GPIO_NUM_39, GPIO_NUM_0,  GPIO_NUM_45, GPIO_NUM_48, GPIO_NUM_47, GPIO_NUM_21,
+      GPIO_NUM_1,  GPIO_NUM_2,  GPIO_NUM_42, GPIO_NUM_41, GPIO_NUM_40, GPIO_NUM_7 };
+    for (gpio_num_t p : PINS) gpio_set_drive_capability(p, mode == 1 ? GPIO_DRIVE_CAP_0 : GPIO_DRIVE_CAP_3);
   }
 };
 
@@ -253,7 +263,7 @@ enum StrId {
   S_CLEAN_FAN, S_CALIBRATE, S_ASC, S_ON, S_OFF, S_TEMP_OFFSET, S_WIFI_SETUP, S_CHECK_UPDATE,
   S_SENSOR, S_SENSOR_OK, S_SENSOR_NONE, S_SENSOR_FAULT, S_SENSOR_FAN, S_FAN_CLEANED, S_FAN_AUTO,
   S_WIFI, S_WIFI_CONNECTED, S_WIFI_NOT_CONNECTED, S_WIFI_NOT_SET, S_NEEDS_WIFI_CLOCK,
-  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_DISPLAY_MODE, S_RESTARTING, S_TEST_TITLE, S_TEST_HINT, S_TEST_NEXT, S_EDGE_FALL, S_EDGE_RISE, S_UPDATES_ON, S_UPDATES_OFF,
+  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_DISPLAY_MODE, S_RESTARTING, S_TEST_TITLE, S_TEST_HINT, S_TEST_NEXT, S_DRIVE_NORMAL, S_DRIVE_WEAK, S_DRIVE_STRONG, S_UPDATES_ON, S_UPDATES_OFF,
   S_AUTO_THEME_INFO, S_AUTO_THEME_NOCLOCK,
   S_OUTSIDE, S_OUTSIDE_LABEL, S_POLLEN, S_NOW, S_PAST24, S_TAP_BACK, S_NOT_ENOUGH_DATA,
   S_H24_AGO, S_H18, S_H12, S_H6, S_HNOW,
@@ -413,6 +423,7 @@ void setup() {
   touchInit();
   lcd.setTiming(settings.lcdMode);
   lcd.init();
+  lcd.setDrive(settings.lcdMode);
   fontsInit();
   updateTheme(true);
   lcd.fillScreen(pal.bg);
