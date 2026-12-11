@@ -185,9 +185,6 @@ public:
     _bus.config(c);
   }
 };
-    for (gpio_num_t p : PINS) gpio_set_drive_capability(p, GPIO_DRIVE_CAP_0);
-  }
-};
 
 LGFX lcd;
 LGFX_Sprite piece(&lcd);   // small reusable off-screen buffer (see pushElement)
