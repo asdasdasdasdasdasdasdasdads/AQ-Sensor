@@ -417,6 +417,7 @@ void renderTest() {
   char title[80];
   snprintf(title, sizeof title, "%s  -  %s %c (%s)", tr(S_TEST_TITLE), tr(S_DISPLAY_MODE),
            'A' + settings.lcdMode, tr(PORCH[settings.lcdMode]));
+  edgeMarkers = true;
   pushElement(0, 0, 800, 480, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
     useFont(s, R_BODYB);
     s.setTextColor(pal.text, pal.bg);
@@ -455,12 +456,18 @@ void renderTest() {
     drawButton(s, ox, oy, BTN_DOCAL[0], BTN_DOCAL[1], BTN_DOCAL[2], BTN_DOCAL[3], tr(S_TEST_NEXT), pal.accentBg, pal.accentFg);
     drawButton(s, ox, oy, BTN_CANCEL[0], BTN_CANCEL[1], BTN_CANCEL[2], BTN_CANCEL[3], tr(S_BACK), pal.btn, pal.btnText);
 
-    // Edge markers, one pixel wide: the very first and very last columns.
-    // Top third white on both edges, middle third red on the right edge only.
-    s.drawFastVLine(0 - ox, 0 - oy, 160, 0xFFFFFF);
-    s.drawFastVLine(799 - ox, 0 - oy, 160, 0xFFFFFF);
-    s.drawFastVLine(799 - ox, 160 - oy, 160, 0xFF0000);
+    // Edge markers, one pixel wide, in the last two columns:
+    //   column 799 (rightmost): white / red / green, top to bottom
+    //   column 798 (next in):   green / white / red
+    // What they turn into shows how those columns get scrambled.
+    const uint32_t C799[3] = {0xFFFFFF, 0xFF0000, 0x00FF00};
+    const uint32_t C798[3] = {0x00FF00, 0xFFFFFF, 0xFF0000};
+    for (int k = 0; k < 3; k++) {
+      s.drawFastVLine(799 - ox, k * 160 - oy, 160, C799[k]);
+      s.drawFastVLine(798 - ox, k * 160 - oy, 160, C798[k]);
+    }
   });
+  edgeMarkers = false;
 }
 
 // ============================================================================

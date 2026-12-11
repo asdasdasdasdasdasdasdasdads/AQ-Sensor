@@ -185,6 +185,7 @@ void pushElement(int x, int y, int w, int h, uint32_t bg, const PaintFn& paint) 
       if (!pieceBegin(pw, ph)) continue;
       piece.fillScreen(bg);
       paint(piece, ox, oy);
+      if (!edgeMarkers && x + ox + pw > EDGE_X) piece.fillRect(EDGE_X - (x + ox), 0, 800 - EDGE_X, ph, 0x000000);
       piece.pushSprite(x + ox, y + oy);
       piece.deleteSprite();
       pushPause();
@@ -204,6 +205,7 @@ void drawFlashFrame(bool on) {
   lcd.fillRect(0, 480 - FLASH_FRAME, 800, FLASH_FRAME, c);
   lcd.fillRect(0, FLASH_FRAME, FLASH_FRAME, 480 - 2 * FLASH_FRAME, c);
   lcd.fillRect(800 - FLASH_FRAME, FLASH_FRAME, FLASH_FRAME, 480 - 2 * FLASH_FRAME, c);
+  lcd.fillRect(EDGE_X, 0, 800 - EDGE_X, 480, 0x000000);
 }
 
 // ============================================================================
@@ -235,6 +237,7 @@ void fillOutsideRects(uint32_t col) {
     }
     if (x < 800) lcd.fillRect(x, y0, 800 - x, y1 - y0, col);
   }
+  lcd.fillRect(EDGE_X, 0, 800 - EDGE_X, 480, 0x000000);
 }
 
 // ============================================================================
