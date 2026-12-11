@@ -28,16 +28,16 @@ void renderGlance() {
       if (clock.length()) {
         useFont(s, R_TIME);
         s.setTextColor(pal.text, pal.bg);
-        s.drawString(clock.c_str(), x - ox, 24 - oy);
+        drawText(s, clock.c_str(), x - ox, 24 - oy);
         x += s.textWidth(clock.c_str()) + 12;
       }
       useFont(s, R_BODY);
       s.setTextColor(warn.length() ? pal.word[1] : pal.sub, pal.bg);
-      s.drawString((warn.length() ? warn : date).c_str(), x - ox, 25 - oy);
+      drawText(s, (warn.length() ? warn : date).c_str(), x - ox, 25 - oy);
       if (outside.length()) {
         s.setTextColor(pal.sub, pal.bg);
         s.setTextDatum(textdatum_t::middle_right);
-        s.drawString(outside.c_str(), 684 - ox, 25 - oy);
+        drawText(s, outside.c_str(), 684 - ox, 25 - oy);
       }
       drawGearButton(s, 700 - ox, 0 - oy, pal.card, pal.card);
     });
@@ -71,16 +71,16 @@ void renderGlance() {
       useFont(s, R_LABELB);
       s.setTextColor(pal.accent, pal.bg);
       s.setTextDatum(textdatum_t::middle_left);
-      s.drawString(word.c_str(), 22 - ox, top + 9 - oy);
+      drawText(s, word.c_str(), 22 - ox, top + 9 - oy);
 
       useFont(s, hf);
       s.setTextColor(pal.text, pal.bg);
       s.setTextDatum(textdatum_t::top_left);
-      for (int i = 0; i < nh; i++) s.drawString(hl[i].c_str(), 0 - ox, top + 30 + i * lineH - oy);
+      for (int i = 0; i < nh; i++) drawText(s, hl[i].c_str(), 0 - ox, top + 30 + i * lineH - oy);
 
       useFont(s, sf);
       s.setTextColor(pal.advice, pal.bg);
-      s.drawString(lines.sub, 0 - ox, top + 30 + nh * lineH + 12 - oy);
+      drawText(s, lines.sub, 0 - ox, top + 30 + nh * lineH + 12 - oy);
     });
   }
 
@@ -105,7 +105,7 @@ void renderGlance() {
       useFont(s, R_LABEL);
       s.setTextColor(pal.sub, pal.card);
       s.setTextDatum(textdatum_t::top_left);
-      s.drawString(metricShort(m), 12 - ox, 10 - oy);
+      drawText(s, metricShort(m), 12 - ox, 10 - oy);
 
       // Reading and unit, centred
       useFont(s, R_VAL);
@@ -116,10 +116,10 @@ void renderGlance() {
       s.setTextDatum(textdatum_t::baseline_left);
       useFont(s, R_VAL);
       s.setTextColor(pal.text, pal.card);
-      s.drawString(val.c_str(), x0 - ox, 114 - oy);
+      drawText(s, val.c_str(), x0 - ox, 114 - oy);
       useFont(s, R_SMALL);
       s.setTextColor(pal.sub, pal.card);
-      s.drawString(metricUnit(m), x0 + vw + 4 - ox, 114 - oy);
+      drawText(s, metricUnit(m), x0 + vw + 4 - ox, 114 - oy);
 
       // Dot + word
       uint32_t wc = l == LV_NA ? pal.faint : pal.word[l];
@@ -129,7 +129,7 @@ void renderGlance() {
       aaCircle(s, x1 + 3 - ox, 134 - oy, 3, dc);
       s.setTextColor(wc, pal.card);
       s.setTextDatum(textdatum_t::middle_left);
-      s.drawString(w.c_str(), x1 + 11 - ox, 134 - oy);
+      drawText(s, w.c_str(), x1 + 11 - ox, 134 - oy);
 
       // Dial last: text paints its own background box, which mustn't cover it
       drawDial(s, 57.5f - ox, 80.0f - oy, 38, 7, m, v, pal.card);

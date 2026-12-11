@@ -155,7 +155,6 @@ Pal makePal(int style, bool dark, int level) {
 void refreshPal() {
   int level = (screen == SCR_MAIN && sensorOk) ? (int)overall : (settings.style == ST_GLANCE ? 0 : -1);
   pal = makePal(settings.style, darkNow, level);
-  if (flashOn && screen == SCR_MAIN) pal.bg = darkNow ? 0x8F1D1D : 0xF59A93;   // "worse" flash
 }
 
 // ============================================================================
@@ -191,6 +190,20 @@ void pushElement(int x, int y, int w, int h, uint32_t bg, const PaintFn& paint) 
       pushPause();
     }
   }
+}
+
+// ============================================================================
+//  "Worse" air: a red frame round the edge of the screen, lit or not. Four
+//  thin strips straight to the screen, so it switches at once. Every screen
+//  layout keeps at least 18 px clear at the edges.
+// ============================================================================
+const int FLASH_FRAME = 10;
+void drawFlashFrame(bool on) {
+  uint32_t c = on ? (darkNow ? 0xEF4444 : 0xDC2626) : pal.bg;
+  lcd.fillRect(0, 0, 800, FLASH_FRAME, c);
+  lcd.fillRect(0, 480 - FLASH_FRAME, 800, FLASH_FRAME, c);
+  lcd.fillRect(0, FLASH_FRAME, FLASH_FRAME, 480 - 2 * FLASH_FRAME, c);
+  lcd.fillRect(800 - FLASH_FRAME, FLASH_FRAME, FLASH_FRAME, 480 - 2 * FLASH_FRAME, c);
 }
 
 // ============================================================================
@@ -441,7 +454,7 @@ void drawButton(LGFX_Sprite& s, int ox, int oy, int x, int y, int w, int h,
   useFont(s, R_BODYB);
   s.setTextColor(fg, bg);
   s.setTextDatum(textdatum_t::middle_center);
-  s.drawString(label, x - ox + w / 2, y - oy + h / 2);
+  drawText(s, label, x - ox + w / 2, y - oy + h / 2);
 }
 
 // Sparkline of the last 'n' history points of metric m inside a w x h box
@@ -536,11 +549,46 @@ int wrapText(LGFX_Sprite& s, const String& text, int maxW, String* lines, int ma
   return n;
 }
 
+// Draw one line of text with the sprite's current font, colours and datum.
+// The line is drawn on its own over a solid background box (so the smooth
+// edges never need pixels read back, see aaPut) and then copied across with
+// the box colour left out, so the box never covers anything next to it
+// (it used to cut the tails off letters like g and j on the line above).
+int drawText(LGFX_Sprite& s, const char* str, int x, int y) {
+  const auto& ts = s.getTextStyle();
+  int w = s.textWidth(str);
+  if (w <= 0) return 0;
+  int h = s.fontHeight();
+  const int P = 6;
+  int hd = ts.datum & 3;
+  int ax = P + (hd == 1 ? w / 2 : hd == 2 ? w : 0);
+  int ay = P + h;
+  int tw = w + 2 * P, th = 2 * h + 2 * P;
+  if (x - ax >= s.width() || x - ax + tw <= 0 || y - ay >= s.height() || y - ay + th <= 0) return w;
+  textBuf.setColorDepth(16);
+  textBuf.setPsram(false);
+  if (!textBuf.createSprite(tw, th)) {
+    textBuf.setPsram(true);
+    if (!textBuf.createSprite(tw, th)) { s.drawString(str, x, y); return w; }
+  }
+  uint32_t bg = ts.back_rgb888, fg = ts.fore_rgb888;
+  textBuf.fillScreen(bg);
+  textBuf.setFont(s.getFont());
+  textBuf.setTextColor(fg, bg);
+  textBuf.setTextDatum(ts.datum);
+  textBuf.drawString(str, ax, ay);
+  textBuf.pushSprite(&s, x - ax, y - ay, bg);
+  textBuf.deleteSprite();
+  return w;
+}
+
+int drawText(LGFX_Sprite& s, const String& str, int x, int y) { return drawText(s, str.c_str(), x, y); }
+
 // Draw text with the first font that fits maxW (falling back to the last one)
 void drawFit(LGFX_Sprite& s, const char* text, int x, int y, int maxW, FontRole a, FontRole b) {
   useFont(s, a);
   if (s.textWidth(text) > maxW) useFont(s, b);
-  s.drawString(text, x, y);
+  drawText(s, text, x, y);
 }
 
 // Full-screen message, used during blocking jobs (fan clean, update, ...)
@@ -550,10 +598,10 @@ void drawMessage(const char* title, const char* line1, const char* line2) {
     s.setTextDatum(textdatum_t::middle_center);
     useFont(s, R_TITLE);
     s.setTextColor(pal.text, pal.card);
-    s.drawString(title, 400 - ox, 190 - oy);
+    drawText(s, title, 400 - ox, 190 - oy);
     useFont(s, R_BODY);
     s.setTextColor(pal.sub, pal.card);
-    s.drawString(line1, 400 - ox, 258 - oy);
-    s.drawString(line2, 400 - ox, 292 - oy);
+    drawText(s, line1, 400 - ox, 258 - oy);
+    drawText(s, line2, 400 - ox, 292 - oy);
   });
 }

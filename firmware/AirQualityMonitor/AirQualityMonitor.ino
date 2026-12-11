@@ -167,16 +167,28 @@ public:
     _panel.setBus(&_bus);
     setPanel(&_panel);
   }
+
+  // Display signal timing, chosen in settings (tap the version line) to test
+  // which one gives the cleanest text edges. 0 = Waveshare's default.
+  //   0: 16 MHz, falling edge   1: 16 MHz, rising edge
+  //   2: 14 MHz, falling edge   3: 14 MHz, rising edge
+  void setTiming(int mode) {
+    auto c = _bus.config();
+    c.freq_write      = (mode & 2) ? 14000000 : 16000000;
+    c.pclk_active_neg = (mode & 1) ? 0 : 1;
+    _bus.config(c);
+  }
 };
 
 LGFX lcd;
 LGFX_Sprite piece(&lcd);   // small reusable off-screen buffer (see pushElement)
+LGFX_Sprite textBuf;       // one line of text at a time (see drawText)
 
 // ============================================================================
 //  Types. Everything used in a function signature is declared here, before
 //  the first function, because the Arduino IDE adds prototypes at that point.
 // ============================================================================
-enum Screen    { SCR_MAIN, SCR_GRAPH, SCR_SETTINGS, SCR_CAL, SCR_WIFI };
+enum Screen    { SCR_MAIN, SCR_GRAPH, SCR_SETTINGS, SCR_CAL, SCR_WIFI, SCR_TEST };
 enum Style     { ST_GLANCE = 0, ST_HALO, ST_DAYLIGHT, ST_COUNT };
 enum ThemeMode { TM_AUTO = 0, TM_LIGHT, TM_DARK, TM_COUNT };
 enum Lang      { L_PL = 0, L_EN, L_COUNT };
@@ -241,7 +253,7 @@ enum StrId {
   S_CLEAN_FAN, S_CALIBRATE, S_ASC, S_ON, S_OFF, S_TEMP_OFFSET, S_WIFI_SETUP, S_CHECK_UPDATE,
   S_SENSOR, S_SENSOR_OK, S_SENSOR_NONE, S_SENSOR_FAULT, S_SENSOR_FAN, S_FAN_CLEANED, S_FAN_AUTO,
   S_WIFI, S_WIFI_CONNECTED, S_WIFI_NOT_CONNECTED, S_WIFI_NOT_SET, S_NEEDS_WIFI_CLOCK,
-  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_UPDATES_ON, S_UPDATES_OFF,
+  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_DISPLAY_MODE, S_RESTARTING, S_TEST_TITLE, S_TEST_HINT, S_TEST_NEXT, S_EDGE_FALL, S_EDGE_RISE, S_UPDATES_ON, S_UPDATES_OFF,
   S_AUTO_THEME_INFO, S_AUTO_THEME_NOCLOCK,
   S_OUTSIDE, S_OUTSIDE_LABEL, S_POLLEN, S_NOW, S_PAST24, S_TAP_BACK, S_NOT_ENOUGH_DATA,
   S_H24_AGO, S_H18, S_H12, S_H6, S_HNOW,
@@ -276,6 +288,7 @@ struct Settings {
   uint8_t  theme = TM_AUTO;
   uint8_t  lang  = L_PL;
   bool     rude  = false;
+  uint8_t  lcdMode = 0;           // display signal timing, see LGFX::setTiming
 } settings;
 
 // ============================================================================
@@ -339,6 +352,9 @@ bool     wasConnected = false;
 Screen   screen = SCR_MAIN;
 int      graphMetric = 0;
 int      settingsTab = 0;        // 0 = display, 1 = sensor & network
+int      versionLineY = -100;    // where the version line was drawn (tap it for the display test)
+RTC_NOINIT_ATTR uint32_t bootToTest;   // survives ESP.restart(): reopen the display test after a mode change
+const uint32_t BOOT_TO_TEST = 0x7E57AB1Eu;
 uint32_t lastInteraction = 0;
 String   toast;                  // short result message shown on the settings page
 uint32_t toastAt = 0;
@@ -359,7 +375,7 @@ bool     screenOff = false;          // backlight off on purpose (night or "scre
 bool     manualOff = false;      // switched off with "Screen off now" (until touched or morning)
 bool     wasNight  = false;
 uint32_t lastNightCheck = 0;
-bool     flashOn   = false;      // "worse" stage: background is in its bright-red phase
+bool     flashOn   = false;      // "worse" stage: the red frame round the screen is lit
 
 // Rectangles drawn during a full redraw of the main screen, so the gaps between
 // them can be filled afterwards instead of blanking the whole screen first
@@ -395,13 +411,18 @@ void setup() {
 
   expanderInit();
   touchInit();
+  lcd.setTiming(settings.lcdMode);
   lcd.init();
   fontsInit();
   updateTheme(true);
   lcd.fillScreen(pal.bg);
   renderMain();
+  if (bootToTest == BOOT_TO_TEST) {        // restarted from the display test: go back to it
+    bootToTest = 0;
+    goTo(SCR_TEST);
+  }
   wasNight = isNightNow();
-  if (wasNight) screenOff = true;          // restarted overnight: stay dark until touched
+  if (wasNight && screen != SCR_TEST) screenOff = true;   // restarted overnight: stay dark until touched
   else          setBacklight(true);
 
   // Wi-Fi (optional): reconnect to saved network in the background
@@ -572,6 +593,7 @@ void loadSettings() {
   settings.theme          = prefs.getUChar("theme", TM_AUTO);
   settings.lang           = prefs.getUChar("lang", L_PL);
   settings.rude           = prefs.getBool("rude", false);
+  settings.lcdMode        = prefs.getUChar("lcd", 0) & 3;
   if (settings.night >= NIGHT_PRESET_COUNT) settings.night = NIGHT_DEFAULT;
   if (settings.style >= ST_COUNT)           settings.style = ST_GLANCE;
   if (settings.theme >= TM_COUNT)           settings.theme = TM_AUTO;
@@ -591,4 +613,5 @@ void saveSettings() {
   prefs.putUChar("theme", settings.theme);
   prefs.putUChar("lang", settings.lang);
   prefs.putBool("rude", settings.rude);
+  prefs.putUChar("lcd", settings.lcdMode);
 }

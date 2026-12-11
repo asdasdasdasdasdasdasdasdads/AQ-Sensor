@@ -112,15 +112,14 @@ void screenWake() {
   lastInteraction = millis();
 }
 
-// "Worse" stage: the background switches between its usual colour and bright
-// red, one second each (as in the design). Slow on purpose: nothing faster
-// than three flashes a second, which can trigger seizures in people with
-// photosensitive epilepsy. The backlight stays on throughout.
+// "Worse" stage: a red frame round the screen, lit for a second, off for a
+// second. Slow on purpose: nothing faster than three flashes a second, which
+// can trigger seizures in people with photosensitive epilepsy.
 void updateBlink() {
   bool want = stage == STG_WORSE && !screenOff && !isNightNow() && screen == SCR_MAIN;
   bool on = want && ((millis() / 1000) & 1);
   if (on != flashOn) {
     flashOn = on;
-    if (screen == SCR_MAIN && !screenOff) renderMain();
+    if (screen == SCR_MAIN) drawFlashFrame(on);    // also while dark, so nothing stale is left lit
   }
 }

@@ -47,6 +47,14 @@ const char* tr(StrId id) {
     case S_LOCATION_UNSET:     return PE("nie ustawiono (wpisz w konfiguracji Wi-Fi)", "not set (enter it in Wi-Fi setup)");
     case S_LOOKING_UP:         return PE(" (szukam…)", " (looking up…)");
     case S_VERSION:            return PE("Wersja oprogramowania", "Software version");
+    case S_DISPLAY_MODE:       return PE("Tryb ekranu", "Display mode");
+    case S_RESTARTING:         return PE("Uruchamiam ponownie...", "Restarting...");
+    case S_TEST_TITLE:         return PE("Test ekranu", "Display test");
+    case S_TEST_HINT:          return PE("Zrób zdjęcie paska z bliska, potem wypróbuj następny tryb.",
+                                         "Take a close-up photo of the strip, then try the next mode.");
+    case S_TEST_NEXT:          return PE("Następny tryb", "Next mode");
+    case S_EDGE_FALL:          return PE("zbocze opadające", "falling edge");
+    case S_EDGE_RISE:          return PE("zbocze narastające", "rising edge");
     case S_UPDATES_ON:         return PE("aktualizacje: co noc", "updates: nightly");
     case S_UPDATES_OFF:        return PE("aktualizacje: wyłączone", "updates: off");
     case S_AUTO_THEME_INFO:    return PE("Motyw auto: jasny od wschodu (%s) do zachodu słońca (%s)",
