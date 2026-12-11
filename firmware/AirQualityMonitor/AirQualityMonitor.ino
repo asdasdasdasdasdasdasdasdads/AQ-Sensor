@@ -59,7 +59,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 10;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 11;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -187,11 +187,12 @@ public:
 };
 
 LGFX lcd;
-// The last two pixel columns of this panel don't show what's sent: the last
-// one comes out with its colour scrambled (red shows blue), the one before it
-// speckled on dark colours. Everything keeps them black so they just look
-// like part of the bezel, except the display test, which draws markers there.
-const int EDGE_X = 798;
+// On dark colours this panel shows a faint speckled column a couple of pixels
+// in from the right edge. Colour markers in the last two columns came out
+// right, so the signal is fine there and it looks like the panel itself.
+// Everything keeps the last 4 columns (under half a millimetre) black so they
+// read as part of the bezel, except the display test, which draws markers.
+const int EDGE_X = 796;
 bool      edgeMarkers = false;     // true only while drawing the display test
 LGFX_Sprite piece(&lcd);   // small reusable off-screen buffer (see pushElement)
 LGFX_Sprite textBuf;       // one line of text at a time (see drawText)
