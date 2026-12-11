@@ -1,0 +1,17 @@
+# Third-party CAD (download separately, see docs/CAD-SOURCES.md)
+*.STEP
+*.step
+*.stp
+*.stl
+*.STL
+*.3mf
+
+# Fusion / Python
+__pycache__/
+*.pyc
+
+# Arduino / PlatformIO build output
+build/
+.pio/
+*.bin
+*.elf

@@ -1,0 +1,10 @@
+{
+	"autodeskProduct": "Fusion",
+	"type": "script",
+	"author": "",
+	"description": {
+		"": "Builds the SEN66 air quality monitor enclosure (front shell, back cover, kickstand)."
+	},
+	"supportedOS": "windows|mac",
+	"editEnabled": true
+}
