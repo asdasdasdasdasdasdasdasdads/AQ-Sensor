@@ -59,7 +59,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 7;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 8;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -195,6 +195,10 @@ public:
 };
 
 LGFX lcd;
+// The panel reads the last pixel of every line as the signal drops to the
+// blanking level, so anything but black there shows as a column of speckled
+// pixels down the right edge (most visible on dark themes). Keep it black.
+const int EDGE_X = 799;
 LGFX_Sprite piece(&lcd);   // small reusable off-screen buffer (see pushElement)
 LGFX_Sprite textBuf;       // one line of text at a time (see drawText)
 
