@@ -155,6 +155,7 @@ Pal makePal(int style, bool dark, int level) {
 void refreshPal() {
   int level = (screen == SCR_MAIN && sensorOk) ? (int)overall : (settings.style == ST_GLANCE ? 0 : -1);
   pal = makePal(settings.style, darkNow, level);
+  if (flashOn && screen == SCR_MAIN) pal.bg = darkNow ? 0x8F1D1D : 0xF59A93;   // "worse" flash
 }
 
 // ============================================================================
@@ -174,6 +175,10 @@ bool pieceBegin(int w, int h) {
 }
 
 void pushElement(int x, int y, int w, int h, uint32_t bg, const PaintFn& paint) {
+  if (recordRects && nDrawnRects < 32) {
+    int16_t* r = drawnRects[nDrawnRects++];
+    r[0] = x; r[1] = y; r[2] = w; r[3] = h;
+  }
   const int PW = 400, PH = 120;
   for (int oy = 0; oy < h; oy += PH) {
     for (int ox = 0; ox < w; ox += PW) {
@@ -189,8 +194,36 @@ void pushElement(int x, int y, int w, int h, uint32_t bg, const PaintFn& paint) 
 }
 
 // ============================================================================
-//  Shapes
+//  Fill everything on screen that the recorded rectangles don't cover, in
+//  horizontal bands. Used after a full redraw so the screen never goes blank.
 // ============================================================================
+void fillOutsideRects(uint32_t col) {
+  int ys[2 + 2 * 32], ny = 0;
+  ys[ny++] = 0; ys[ny++] = 480;
+  for (int i = 0; i < nDrawnRects; i++) {
+    ys[ny++] = constrain((int)drawnRects[i][1], 0, 480);
+    ys[ny++] = constrain((int)(drawnRects[i][1] + drawnRects[i][3]), 0, 480);
+  }
+  std::sort(ys, ys + ny);
+  for (int k = 0; k + 1 < ny; k++) {
+    int y0 = ys[k], y1 = ys[k + 1];
+    if (y1 <= y0) continue;
+    int xa[32], xb[32], nx = 0;                // covered x ranges in this band
+    for (int i = 0; i < nDrawnRects; i++) {
+      const int16_t* r = drawnRects[i];
+      if (r[1] <= y0 && r[1] + r[3] >= y1) { xa[nx] = r[0]; xb[nx] = r[0] + r[2]; nx++; }
+    }
+    for (int i = 1; i < nx; i++)               // sort by left edge (few items)
+      for (int j = i; j > 0 && xa[j] < xa[j - 1]; j--) { std::swap(xa[j], xa[j - 1]); std::swap(xb[j], xb[j - 1]); }
+    int x = 0;
+    for (int i = 0; i < nx; i++) {
+      if (xa[i] > x) lcd.fillRect(x, y0, xa[i] - x, y1 - y0, col);
+      x = max(x, xb[i]);
+    }
+    if (x < 800) lcd.fillRect(x, y0, 800 - x, y1 - y0, col);
+  }
+}
+
 // ============================================================================
 //  Anti-aliased shapes, drawn straight into the piece's pixel buffer
 // ============================================================================

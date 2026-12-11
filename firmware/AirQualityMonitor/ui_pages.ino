@@ -10,16 +10,23 @@ void renderMain() {
   refreshPal();
   char key[32];
   int lv = settings.style == ST_GLANCE ? (sensorOk ? (int)overall : 0) : 0;
-  snprintf(key, sizeof key, "%d/%d/%d/%d/%d", settings.style, darkNow ? 1 : 0, settings.lang, settings.rude ? 1 : 0, lv);
-  if (frameKey != key) {                   // style, theme, language or Glance tint changed
+  snprintf(key, sizeof key, "%d/%d/%d/%d/%d/%d", settings.style, darkNow ? 1 : 0, settings.lang,
+           settings.rude ? 1 : 0, lv, flashOn ? 1 : 0);
+  bool full = frameKey != key;             // style, theme, language, Glance tint or flash changed
+  if (full) {
     frameKey = key;
     for (auto& s : sig) s = "";
-    pushElement(0, 0, 800, 480, pal.bg, [](LGFX_Sprite&, int, int) {});
+    recordRects = true;                    // redraw every part, then fill the gaps between them
+    nDrawnRects = 0;
   }
   switch (settings.style) {
     case ST_HALO:     renderHalo();     break;
     case ST_DAYLIGHT: renderDaylight(); break;
     default:          renderGlance();   break;
+  }
+  if (full) {
+    recordRects = false;
+    fillOutsideRects(pal.bg);
   }
 }
 

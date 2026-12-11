@@ -351,19 +351,21 @@ bool     touching = false, waitRelease = false;
 uint32_t touchStart = 0, lastTouchPoll = 0, lastDownAt = 0, ignoreUntil = 0;
 int      touchX = 0, touchY = 0;
 
-// --- IO expander, backlight, night mode, blinking
+// --- IO expander, backlight, night mode, flashing
 uint8_t  exioState = 0;
 uint8_t  gtAddr = 0;
 bool     backlightOn = false;
-volatile bool screenOff = false;     // backlight off on purpose (night or "screen off now")
+bool     screenOff = false;          // backlight off on purpose (night or "screen off now")
 bool     manualOff = false;      // switched off with "Screen off now" (until touched or morning)
 bool     wasNight  = false;
 uint32_t lastNightCheck = 0;
-bool     blinking  = false;      // "worse" stage: screen blinks once a second
-// The blink runs in its own small task so it keeps time while loop() is busy
-// drawing or reading the sensor; this lock keeps the two from both writing the backlight.
-volatile bool     blinkWanted = false;
-SemaphoreHandle_t blLock = nullptr;
+bool     flashOn   = false;      // "worse" stage: background is in its bright-red phase
+
+// Rectangles drawn during a full redraw of the main screen, so the gaps between
+// them can be filled afterwards instead of blanking the whole screen first
+bool     recordRects = false;
+int16_t  drawnRects[32][4];
+int      nDrawnRects = 0;
 
 // ============================================================================
 //  Setup / loop
@@ -390,7 +392,6 @@ void setup() {
 
   Wire.begin(I2C_SDA, I2C_SCL);
   Wire.setClock(100000);
-  blLock = xSemaphoreCreateMutex();
 
   expanderInit();
   touchInit();
@@ -402,7 +403,6 @@ void setup() {
   wasNight = isNightNow();
   if (wasNight) screenOff = true;          // restarted overnight: stay dark until touched
   else          setBacklight(true);
-  xTaskCreatePinnedToCore(blinkTask, "blink", 3072, nullptr, 2, nullptr, 1);
 
   // Wi-Fi (optional): reconnect to saved network in the background
   wm.addParameter(&townParam);
@@ -542,7 +542,7 @@ void loop() {
     }
   }
 
-  // ---- Blink once a second while the air keeps getting worse ----
+  // ---- Flash the background once a second while the air keeps getting worse ----
   updateBlink();
 
   // ---- Leave graph/settings after a while untouched ----
