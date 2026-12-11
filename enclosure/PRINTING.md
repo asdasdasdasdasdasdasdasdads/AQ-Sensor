@@ -4,6 +4,11 @@ Five printed parts: **front shell**, **back cover**, **stand bracket**, **leg** 
 The sensor sits in its own compartment under the display, behind a partition, so
 the display's heat doesn't skew the temperature and humidity readings.
 
+## Files to print
+
+`print/` has the five finished parts as 3MF and binary STL (millimetres):
+`front-shell`, `back-cover`, `stand-bracket`, `leg`, `brace`.
+
 ## Source
 
 `AirMonitorEnclosure_Fusion/` is the Autodesk Fusion script that generates the
@@ -18,8 +23,7 @@ parts (Utilities › Scripts and Add-Ins › add the folder). Put
 ## Material and printer
 
 ABS works (an enclosed printer such as the Flashforge Dreamer); ASA is better
-if you have it (more UV-stable, warps less). Export each part as a binary STL in
-millimetres (or 3MF if the slicer takes it).
+if you have it (more UV-stable, warps less).
 
 ## Print orientation (no supports needed)
 

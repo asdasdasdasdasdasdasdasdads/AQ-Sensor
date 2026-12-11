@@ -75,7 +75,7 @@ void renderHalo() {
   String outLine;
   if (outdoor.valid) {
     outLine = outdoorTemp();
-    if (!isnan(outdoor.pm25))   outLine += "  ·  PM2.5 " + fmtNum(outdoor.pm25, 0);
+    if (!isnan(outdoor.pm25))   outLine += "  ·  PM2.5: " + fmtNum(outdoor.pm25, 0);
     if (!isnan(outdoor.pollen)) outLine += String("  ·  ") + tr(S_POLLEN) + " " + pollenWord(outdoor.pollen);
   }
   String s2 = outLine.length() ? outLine : String("-");
