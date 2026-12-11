@@ -59,7 +59,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 5;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 6;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
