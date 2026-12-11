@@ -2,9 +2,6 @@
 *.STEP
 *.step
 *.stp
-*.stl
-*.STL
-*.3mf
 
 # Fusion / Python
 __pycache__/
@@ -15,3 +12,5 @@ build/
 .pio/
 *.bin
 *.elf
+
+# Print files are kept only in enclosure/print
