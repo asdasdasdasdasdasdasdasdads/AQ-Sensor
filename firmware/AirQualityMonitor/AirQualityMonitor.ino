@@ -59,7 +59,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 4;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 5;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -355,11 +355,15 @@ int      touchX = 0, touchY = 0;
 uint8_t  exioState = 0;
 uint8_t  gtAddr = 0;
 bool     backlightOn = false;
-bool     screenOff = false;      // backlight off on purpose (night or "screen off now")
+volatile bool screenOff = false;     // backlight off on purpose (night or "screen off now")
 bool     manualOff = false;      // switched off with "Screen off now" (until touched or morning)
 bool     wasNight  = false;
 uint32_t lastNightCheck = 0;
 bool     blinking  = false;      // "worse" stage: screen blinks once a second
+// The blink runs in its own small task so it keeps time while loop() is busy
+// drawing or reading the sensor; this lock keeps the two from both writing the backlight.
+volatile bool     blinkWanted = false;
+SemaphoreHandle_t blLock = nullptr;
 
 // ============================================================================
 //  Setup / loop
@@ -386,6 +390,7 @@ void setup() {
 
   Wire.begin(I2C_SDA, I2C_SCL);
   Wire.setClock(100000);
+  blLock = xSemaphoreCreateMutex();
 
   expanderInit();
   touchInit();
@@ -397,6 +402,7 @@ void setup() {
   wasNight = isNightNow();
   if (wasNight) screenOff = true;          // restarted overnight: stay dark until touched
   else          setBacklight(true);
+  xTaskCreatePinnedToCore(blinkTask, "blink", 3072, nullptr, 2, nullptr, 1);
 
   // Wi-Fi (optional): reconnect to saved network in the background
   wm.addParameter(&townParam);

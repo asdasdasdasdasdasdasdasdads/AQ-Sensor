@@ -23,12 +23,12 @@ void renderDaylight() {
       int x = 696;
       if (clock.length()) {
         useFont(s, R_TIME);
-        s.setTextColor(pal.text);
+        s.setTextColor(pal.text, pal.bg);
         s.drawString(clock.c_str(), x - ox, 26 - oy);
         x -= s.textWidth(clock.c_str()) + 12;
       }
       useFont(s, R_LABEL);
-      s.setTextColor(warn.length() ? pal.word[1] : pal.faint);
+      s.setTextColor(warn.length() ? pal.word[1] : pal.faint, pal.bg);
       String r = warn.length() ? warn : right;
       s.drawString(r.c_str(), x - ox, 27 - oy);
       int rightEdge = x - s.textWidth(r.c_str()) - 16;
@@ -38,13 +38,13 @@ void renderDaylight() {
       int pw = s.textWidth(word.c_str()) + 36;
       uint32_t pb = lvl < 0 ? pal.border : pal.pillBg[lvl];
       uint32_t pf = lvl < 0 ? pal.text : pal.pillFg[lvl];
-      s.fillSmoothRoundRect(-ox, 7 - oy, pw, 38, 19, pb);
-      s.setTextColor(pf);
+      aaRoundRect(s, -ox, 7 - oy, pw, 38, 19, pb);
+      s.setTextColor(pf, pb);
       s.setTextDatum(textdatum_t::middle_center);
       s.drawString(word.c_str(), pw / 2 - ox, 26 - oy);
 
       // Advice, smaller if it's long
-      s.setTextColor(pal.advice);
+      s.setTextColor(pal.advice, pal.bg);
       s.setTextDatum(textdatum_t::middle_left);
       drawFit(s, advice.c_str(), pw + 14 - ox, 26 - oy, rightEdge - pw - 14, R_SUB, R_LABEL);
     });
@@ -61,33 +61,34 @@ void renderDaylight() {
     sig[1 + i] = s1;
     int cx = DL_X0 + (i % 3) * DL_STEP_X, cy = DL_Y0 + (i / 3) * DL_STEP_Y;
     pushElement(cx, cy, DL_W, DL_H, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
-      s.fillSmoothRoundRect(-ox, -oy, DL_W, DL_H, 18, pal.border);
-      s.fillSmoothRoundRect(1 - ox, 1 - oy, DL_W - 2, DL_H - 2, 17, pal.card);
+      aaRoundRect(s, -ox, -oy, DL_W, DL_H, 18, pal.border);
+      aaRoundRect(s, 1 - ox, 1 - oy, DL_W - 2, DL_H - 2, 17, pal.card);
 
       useFont(s, R_LABELB);
       s.setTextDatum(textdatum_t::top_left);
-      s.setTextColor(pal.sub);
+      s.setTextColor(pal.sub, pal.card);
       s.drawString(upperText(metricShort(m)).c_str(), 14 - ox, 13 - oy);
       s.setTextDatum(textdatum_t::top_right);
-      s.setTextColor(l == LV_NA ? pal.faint : pal.word[l]);
+      s.setTextColor(l == LV_NA ? pal.faint : pal.word[l], pal.card);
       s.drawString(w.c_str(), DL_W - 14 - ox, 13 - oy);
 
-      drawDial(s, 122.0f - ox, 152.0f - oy, 82, 10, m, v, pal.card);
-
       useFont(s, R_VAL);
-      s.setTextColor(pal.text);
+      s.setTextColor(pal.text, pal.card);
       s.setTextDatum(textdatum_t::baseline_center);
       s.drawString(val.c_str(), 122 - ox, 150 - oy);
       useFont(s, R_LABEL);
-      s.setTextColor(pal.faint);
+      s.setTextColor(pal.faint, pal.card);
       s.drawString(metricUnit(m), 122 - ox, 169 - oy);
 
       useFont(s, R_SCALE);
-      s.setTextColor(pal.faint);
+      s.setTextColor(pal.faint, pal.card);
       s.setTextDatum(textdatum_t::baseline_left);
       s.drawString(fmtNum(METRICS[m].gLo, 0).c_str(), 30 - ox, 174 - oy);
       s.setTextDatum(textdatum_t::baseline_right);
       s.drawString(fmtNum(METRICS[m].gHi, 0).c_str(), 214 - ox, 174 - oy);
+
+      // Dial last: text paints its own background box, which mustn't cover it
+      drawDial(s, 122.0f - ox, 152.0f - oy, 82, 10, m, v, pal.card);
     });
   }
 }

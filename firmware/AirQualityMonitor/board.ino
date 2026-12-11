@@ -26,10 +26,16 @@ void expanderInit() {
 }
 
 // The backlight can only be on or off on this board (no dimming without a hardware mod)
-void setBacklight(bool on) {
+void setBacklightLocked(bool on) {
   if (on == backlightOn) return;
   backlightOn = on;
   exioWrite(on ? (exioState | EXIO_DISP) : (exioState & ~EXIO_DISP));
+}
+
+void setBacklight(bool on) {
+  if (blLock) xSemaphoreTake(blLock, portMAX_DELAY);
+  setBacklightLocked(on);
+  if (blLock) xSemaphoreGive(blLock);
 }
 
 // ============================================================================
@@ -101,8 +107,8 @@ bool isNightNow() {
 void screenSleep() {
   if (screenOff) return;
   if (screen != SCR_MAIN) goTo(SCR_MAIN);   // so a wake-up always shows the readings
+  screenOff = true;                         // first, so the blink task stops lighting it
   setBacklight(false);
-  screenOff = true;
 }
 
 void screenWake() {
@@ -115,13 +121,26 @@ void screenWake() {
 // "Worse" stage: blink the backlight once a second (on 750 ms, off 250 ms).
 // Slow on purpose: nothing faster than three flashes a second, which can
 // trigger seizures in people with photosensitive epilepsy.
+// loop() only decides whether to blink; blinkTask() does the timing, because
+// a full redraw or a sensor read can hold loop() up for a few hundred ms and
+// that stretched the dark part of each blink (it measured ~500 ms, not 250).
 void updateBlink() {
   bool want = stage == STG_WORSE && !screenOff && !isNightNow() && screen == SCR_MAIN;
   if (want) {
     blinking = true;
-    setBacklight((millis() % 1000) < 750);
+    blinkWanted = true;
   } else if (blinking) {
     blinking = false;
+    blinkWanted = false;
     if (!screenOff) setBacklight(true);
+  }
+}
+
+void blinkTask(void*) {
+  for (;;) {
+    xSemaphoreTake(blLock, portMAX_DELAY);
+    if (blinkWanted && !screenOff) setBacklightLocked((millis() % 1000) < 750);
+    xSemaphoreGive(blLock);
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
 }

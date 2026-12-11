@@ -27,15 +27,15 @@ void renderGlance() {
       int x = 0;
       if (clock.length()) {
         useFont(s, R_TIME);
-        s.setTextColor(pal.text);
+        s.setTextColor(pal.text, pal.bg);
         s.drawString(clock.c_str(), x - ox, 24 - oy);
         x += s.textWidth(clock.c_str()) + 12;
       }
       useFont(s, R_BODY);
-      s.setTextColor(warn.length() ? pal.word[1] : pal.sub);
+      s.setTextColor(warn.length() ? pal.word[1] : pal.sub, pal.bg);
       s.drawString((warn.length() ? warn : date).c_str(), x - ox, 25 - oy);
       if (outside.length()) {
-        s.setTextColor(pal.sub);
+        s.setTextColor(pal.sub, pal.bg);
         s.setTextDatum(textdatum_t::middle_right);
         s.drawString(outside.c_str(), 684 - ox, 25 - oy);
       }
@@ -67,19 +67,19 @@ void renderGlance() {
       int top = max(0, (224 - total) / 2);
 
       // Small coloured word above the headline
-      s.fillSmoothCircle(6 - ox, top + 9 - oy, 6, pal.accent);
+      aaCircle(s, 6 - ox, top + 9 - oy, 6, pal.accent);
       useFont(s, R_LABELB);
-      s.setTextColor(pal.accent);
+      s.setTextColor(pal.accent, pal.bg);
       s.setTextDatum(textdatum_t::middle_left);
       s.drawString(word.c_str(), 22 - ox, top + 9 - oy);
 
       useFont(s, hf);
-      s.setTextColor(pal.text);
+      s.setTextColor(pal.text, pal.bg);
       s.setTextDatum(textdatum_t::top_left);
       for (int i = 0; i < nh; i++) s.drawString(hl[i].c_str(), 0 - ox, top + 30 + i * lineH - oy);
 
       useFont(s, sf);
-      s.setTextColor(pal.advice);
+      s.setTextColor(pal.advice, pal.bg);
       s.drawString(lines.sub, 0 - ox, top + 30 + nh * lineH + 12 - oy);
     });
   }
@@ -97,17 +97,15 @@ void renderGlance() {
     sig[2 + i] = s2;
     pushElement(GL_CHIP_X0 + i * GL_CHIP_STEP, GL_CHIP_Y, GL_CHIP_W, GL_CHIP_H, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
       if (ring) {
-        s.fillSmoothRoundRect(-ox, -oy, GL_CHIP_W, GL_CHIP_H, 16, pal.accent);
-        s.fillSmoothRoundRect(2 - ox, 2 - oy, GL_CHIP_W - 4, GL_CHIP_H - 4, 14, pal.card);
+        aaRoundRect(s, -ox, -oy, GL_CHIP_W, GL_CHIP_H, 16, pal.accent);
+        aaRoundRect(s, 2 - ox, 2 - oy, GL_CHIP_W - 4, GL_CHIP_H - 4, 14, pal.card);
       } else {
-        s.fillSmoothRoundRect(-ox, -oy, GL_CHIP_W, GL_CHIP_H, 16, pal.card);
+        aaRoundRect(s, -ox, -oy, GL_CHIP_W, GL_CHIP_H, 16, pal.card);
       }
       useFont(s, R_LABEL);
-      s.setTextColor(pal.sub);
+      s.setTextColor(pal.sub, pal.card);
       s.setTextDatum(textdatum_t::top_left);
       s.drawString(metricShort(m), 12 - ox, 10 - oy);
-
-      drawDial(s, 57.5f - ox, 80.0f - oy, 38, 7, m, v, pal.card);
 
       // Reading and unit, centred
       useFont(s, R_VAL);
@@ -117,10 +115,10 @@ void renderGlance() {
       int x0 = (GL_CHIP_W - (vw + 4 + uw)) / 2;
       s.setTextDatum(textdatum_t::baseline_left);
       useFont(s, R_VAL);
-      s.setTextColor(pal.text);
+      s.setTextColor(pal.text, pal.card);
       s.drawString(val.c_str(), x0 - ox, 114 - oy);
       useFont(s, R_SMALL);
-      s.setTextColor(pal.sub);
+      s.setTextColor(pal.sub, pal.card);
       s.drawString(metricUnit(m), x0 + vw + 4 - ox, 114 - oy);
 
       // Dot + word
@@ -128,10 +126,13 @@ void renderGlance() {
       uint32_t dc = l == LV_NA ? pal.faint : pal.zone[l];
       int ww = s.textWidth(w.c_str());
       int x1 = (GL_CHIP_W - (6 + 5 + ww)) / 2;
-      s.fillSmoothCircle(x1 + 3 - ox, 134 - oy, 3, dc);
-      s.setTextColor(wc);
+      aaCircle(s, x1 + 3 - ox, 134 - oy, 3, dc);
+      s.setTextColor(wc, pal.card);
       s.setTextDatum(textdatum_t::middle_left);
       s.drawString(w.c_str(), x1 + 11 - ox, 134 - oy);
+
+      // Dial last: text paints its own background box, which mustn't cover it
+      drawDial(s, 57.5f - ox, 80.0f - oy, 38, 7, m, v, pal.card);
     });
   }
 }

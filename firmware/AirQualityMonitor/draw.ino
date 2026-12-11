@@ -191,18 +191,149 @@ void pushElement(int x, int y, int w, int h, uint32_t bg, const PaintFn& paint) 
 // ============================================================================
 //  Shapes
 // ============================================================================
-// Thick anti-aliased arc from angle a0 to a1 (radians, maths convention:
-// 0 = right, PI/2 = up), built from short smooth line segments with round ends.
-void arcStroke(LGFX_Sprite& s, float cx, float cy, float r, float a0, float a1, float width, uint32_t col) {
-  float span = fabsf(a1 - a0);
-  int n = max(2, (int)ceilf(span * r / 6.0f));
-  float px = cx + r * cosf(a0), py = cy - r * sinf(a0);
-  for (int i = 1; i <= n; i++) {
-    float a = a0 + (a1 - a0) * i / n;
-    float x = cx + r * cosf(a), y = cy - r * sinf(a);
-    s.drawWideLine((int32_t)lroundf(px), (int32_t)lroundf(py), (int32_t)lroundf(x), (int32_t)lroundf(y), width / 2, col);
-    px = x; py = y;
+// ============================================================================
+//  Anti-aliased shapes, drawn straight into the piece's pixel buffer
+// ============================================================================
+// LovyanGFX's own smooth shapes, and smooth text drawn without a background
+// colour, blend their soft edges by reading pixels back from the sprite. On this
+// board that read-back comes out with red and blue swapped, which turned grey
+// text pink and green text yellow, and put coloured fringes round shapes.
+// These do the blending themselves on the 16-bit buffer, and all text is drawn
+// with its background colour given, so nothing relies on the read-back.
+
+// Blend colour c (0xRRGGBB) into pixel x, y with coverage a (0..256)
+static inline void aaPut(LGFX_Sprite& s, int x, int y, uint32_t c, int a) {
+  if (a <= 0 || x < 0 || y < 0 || x >= s.width() || y >= s.height()) return;
+  uint16_t* p = (uint16_t*)s.getBuffer() + (size_t)y * s.width() + x;
+  uint32_t r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+  if (a < 256) {
+    uint16_t v = __builtin_bswap16(*p);                   // sprite keeps RGB565 big-endian
+    uint32_t br = (v >> 11) & 0x1F, bg = (v >> 5) & 0x3F, bb = v & 0x1F;
+    br = (br << 3) | (br >> 2); bg = (bg << 2) | (bg >> 4); bb = (bb << 3) | (bb >> 2);
+    r = (r * a + br * (256 - a)) >> 8;
+    g = (g * a + bg * (256 - a)) >> 8;
+    b = (b * a + bb * (256 - a)) >> 8;
   }
+  *p = __builtin_bswap16((uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)));
+}
+
+// Coverage 0..256 from a signed distance to the edge (negative = inside)
+static inline int aaCov(float d) {
+  if (d <= -0.5f) return 256;
+  if (d >= 0.5f) return 0;
+  return (int)((0.5f - d) * 256.0f);
+}
+
+// Clip a box to the sprite; false if nothing is left
+static inline bool aaBox(LGFX_Sprite& s, float x0, float y0, float x1, float y1,
+                         int& ix0, int& iy0, int& ix1, int& iy1) {
+  ix0 = max(0, (int)floorf(x0)); iy0 = max(0, (int)floorf(y0));
+  ix1 = min((int)s.width() - 1, (int)ceilf(x1)); iy1 = min((int)s.height() - 1, (int)ceilf(y1));
+  return ix0 <= ix1 && iy0 <= iy1;
+}
+
+// Filled circle centred on pixel (cx, cy) - same size as fillSmoothCircle,
+// which reaches half a pixel past r
+void aaCircle(LGFX_Sprite& s, float cx, float cy, float r, uint32_t c) {
+  r += 0.5f;
+  int x0, y0, x1, y1;
+  if (!aaBox(s, cx - r - 1, cy - r - 1, cx + r + 1, cy + r + 1, x0, y0, x1, y1)) return;
+  float in2 = max(0.0f, r - 0.5f); in2 *= in2;
+  float out2 = (r + 0.5f) * (r + 0.5f);
+  for (int y = y0; y <= y1; y++) {
+    float dy = y - cy;
+    for (int x = x0; x <= x1; x++) {
+      float dx = x - cx, d2 = dx * dx + dy * dy;
+      if (d2 >= out2) continue;
+      aaPut(s, x, y, c, d2 <= in2 ? 256 : aaCov(sqrtf(d2) - r));
+    }
+  }
+}
+
+// Filled rounded rectangle covering pixels x..x+w-1, y..y+h-1 - like fillSmoothRoundRect.
+// The straight parts are plain fills; only the four corners are blended.
+void aaRoundRect(LGFX_Sprite& s, int x, int y, int w, int h, int r, uint32_t c) {
+  if (w <= 0 || h <= 0) return;
+  r = max(0, min(r, min(w, h) / 2));
+  s.fillRect(x, y + r, w, h - 2 * r, c);
+  s.fillRect(x + r, y, w - 2 * r, r, c);
+  s.fillRect(x + r, y + h - r, w - 2 * r, r, c);
+  if (r == 0) return;
+  float cx = x + (w - 1) / 2.0f, cy = y + (h - 1) / 2.0f;
+  float hx = w / 2.0f - r, hy = h / 2.0f - r;
+  const int cxs[2] = {x, x + w - r}, cys[2] = {y, y + h - r};
+  for (int k = 0; k < 4; k++) {
+    int bx = cxs[k & 1], by = cys[k >> 1];
+    int x0, y0, x1, y1;
+    if (!aaBox(s, bx, by, bx + r - 1, by + r - 1, x0, y0, x1, y1)) continue;
+    for (int py = y0; py <= y1; py++) {
+      float qy = max(fabsf(py - cy) - hy, 0.0f);
+      for (int px = x0; px <= x1; px++) {
+        float qx = max(fabsf(px - cx) - hx, 0.0f);
+        aaPut(s, px, py, c, aaCov(sqrtf(qx * qx + qy * qy) - r));
+      }
+    }
+  }
+}
+
+// Line with round ends, half-width hw - like drawWideLine
+void aaLine(LGFX_Sprite& s, float xa, float ya, float xb, float yb, float hw, uint32_t c) {
+  int x0, y0, x1, y1;
+  if (!aaBox(s, min(xa, xb) - hw - 1, min(ya, yb) - hw - 1, max(xa, xb) + hw + 1, max(ya, yb) + hw + 1,
+             x0, y0, x1, y1)) return;
+  float vx = xb - xa, vy = yb - ya, len2 = vx * vx + vy * vy;
+  float lim2 = (hw + 0.5f) * (hw + 0.5f);
+  for (int py = y0; py <= y1; py++) {
+    for (int px = x0; px <= x1; px++) {
+      float wx = px - xa, wy = py - ya;
+      float t = len2 > 0 ? constrain((wx * vx + wy * vy) / len2, 0.0f, 1.0f) : 0.0f;
+      float dx = wx - vx * t, dy = wy - vy * t, d2 = dx * dx + dy * dy;
+      if (d2 >= lim2) continue;
+      aaPut(s, px, py, c, aaCov(sqrtf(d2) - hw));
+    }
+  }
+}
+
+// Thick arc between angles a0 and a1 (radians, maths convention: 0 = right,
+// PI/2 = up, either order), with round ends. One pass, so no seams.
+void aaArc(LGFX_Sprite& s, float cx, float cy, float r, float a0, float a1, float width, uint32_t c) {
+  float hw = width / 2;
+  int x0, y0, x1, y1;
+  if (!aaBox(s, cx - r - hw - 1, cy - r - hw - 1, cx + r + hw + 1, cy + r + hw + 1, x0, y0, x1, y1)) return;
+  const float TWO_PI_F = 2 * (float)M_PI;
+  float lo = min(a0, a1), span = fabsf(a1 - a0);
+  bool full = span >= TWO_PI_F - 1e-4f;
+  float ex0 = cx + r * cosf(lo), ey0 = cy - r * sinf(lo);
+  float ex1 = cx + r * cosf(lo + span), ey1 = cy - r * sinf(lo + span);
+  float rin = max(0.0f, r - hw - 0.5f), rout = r + hw + 0.5f;
+  float rin2 = rin * rin, rout2 = rout * rout;
+  for (int py = y0; py <= y1; py++) {
+    float dy = cy - py;
+    for (int px = x0; px <= x1; px++) {
+      float dx = px - cx, d2 = dx * dx + dy * dy;
+      if (d2 >= rout2 || d2 <= rin2) continue;              // round ends stay inside this band too
+      float d;
+      bool inside = full;
+      if (!inside) {
+        float t = atan2f(dy, dx) - lo;
+        t = fmodf(t, TWO_PI_F); if (t < 0) t += TWO_PI_F;
+        inside = t <= span;
+      }
+      if (inside) d = fabsf(sqrtf(d2) - r) - hw;
+      else {
+        float d0 = (px - ex0) * (px - ex0) + (py - ey0) * (py - ey0);
+        float d1 = (px - ex1) * (px - ex1) + (py - ey1) * (py - ey1);
+        d = sqrtf(min(d0, d1)) - hw;
+      }
+      aaPut(s, px, py, c, aaCov(d));
+    }
+  }
+}
+
+// Thick anti-aliased arc from angle a0 to a1 (radians, maths convention:
+// 0 = right, PI/2 = up), with round ends.
+void arcStroke(LGFX_Sprite& s, float cx, float cy, float r, float a0, float a1, float width, uint32_t col) {
+  aaArc(s, cx, cy, r, a0, a1, width, col);
 }
 
 // Position t (0..1) along a half-circle dial, left to right over the top
@@ -248,8 +379,8 @@ void drawDial(LGFX_Sprite& s, float cx, float cy, float r, float width, int m, f
     float a = dialAngle(t);
     float kx = cx + r * cosf(a), ky = cy - r * sinf(a);
     float kr = width * 0.8f;
-    s.fillSmoothCircle((int32_t)lroundf(kx), (int32_t)lroundf(ky), (int32_t)lroundf(kr), pal.knobStroke);
-    s.fillSmoothCircle((int32_t)lroundf(kx), (int32_t)lroundf(ky), (int32_t)lroundf(kr - 2.5f), pal.knobFill);
+    aaCircle(s, kx, ky, kr, pal.knobStroke);
+    aaCircle(s, kx, ky, kr - 2.5f, pal.knobFill);
   }
 }
 
@@ -257,25 +388,25 @@ void drawDial(LGFX_Sprite& s, float cx, float cy, float r, float width, int m, f
 void drawGear(LGFX_Sprite& s, int cx, int cy, uint32_t fg, uint32_t bg) {
   for (int i = 0; i < 8; i++) {
     float a = i * (float)M_PI / 4;
-    s.drawWideLine(cx + (int)lroundf(7 * cosf(a)), cy + (int)lroundf(7 * sinf(a)),
+    aaLine(s, cx + (int)lroundf(7 * cosf(a)), cy + (int)lroundf(7 * sinf(a)),
                    cx + (int)lroundf(11 * cosf(a)), cy + (int)lroundf(11 * sinf(a)), 2.4f, fg);
   }
-  s.fillSmoothCircle(cx, cy, 9, fg);
-  s.fillSmoothCircle(cx, cy, 4, bg);
+  aaCircle(s, cx, cy, 9, fg);
+  aaCircle(s, cx, cy, 4, bg);
 }
 
 // The rounded settings button in the top right corner of every main screen
 void drawGearButton(LGFX_Sprite& s, int x, int y, uint32_t btnBg, uint32_t border) {
-  if (border != btnBg) s.fillSmoothRoundRect(x - 1, y - 1, 50, 50, 15, border);
-  s.fillSmoothRoundRect(x, y, 48, 48, 14, btnBg);
+  if (border != btnBg) aaRoundRect(s, x - 1, y - 1, 50, 50, 15, border);
+  aaRoundRect(s, x, y, 48, 48, 14, btnBg);
   drawGear(s, x + 24, y + 24, pal.text, btnBg);
 }
 
 void drawButton(LGFX_Sprite& s, int ox, int oy, int x, int y, int w, int h,
                 const char* label, uint32_t bg, uint32_t fg) {
-  s.fillSmoothRoundRect(x - ox, y - oy, w, h, 14, bg);
+  aaRoundRect(s, x - ox, y - oy, w, h, 14, bg);
   useFont(s, R_BODYB);
-  s.setTextColor(fg);
+  s.setTextColor(fg, bg);
   s.setTextDatum(textdatum_t::middle_center);
   s.drawString(label, x - ox + w / 2, y - oy + h / 2);
 }
@@ -299,10 +430,10 @@ void drawSpark(LGFX_Sprite& s, int x, int y, int w, int h, int m, uint32_t col) 
     if (isnan(pts[i])) { px = -1; continue; }
     int xx = x + 4 + (long)(w - 8) * (HIST_N - n + i) / (HIST_N - 1);
     int yy = y + h - 4 - (int)lroundf((pts[i] - lo) / (hi - lo) * (h - 8));
-    if (px >= 0) s.drawWideLine(px, py, xx, yy, 1.0f, col);
+    if (px >= 0) aaLine(s, px, py, xx, yy, 1.0f, col);
     px = xx; py = yy;
   }
-  if (px >= 0) s.fillSmoothCircle(px, py, 3, col);
+  if (px >= 0) aaCircle(s, px, py, 3, col);
 }
 
 // ============================================================================
@@ -382,13 +513,13 @@ void drawFit(LGFX_Sprite& s, const char* text, int x, int y, int maxW, FontRole 
 // Full-screen message, used during blocking jobs (fan clean, update, ...)
 void drawMessage(const char* title, const char* line1, const char* line2) {
   pushElement(0, 0, 800, 480, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
-    s.fillSmoothRoundRect(40 - ox, 120 - oy, 720, 240, 20, pal.card);
+    aaRoundRect(s, 40 - ox, 120 - oy, 720, 240, 20, pal.card);
     s.setTextDatum(textdatum_t::middle_center);
     useFont(s, R_TITLE);
-    s.setTextColor(pal.text);
+    s.setTextColor(pal.text, pal.card);
     s.drawString(title, 400 - ox, 190 - oy);
     useFont(s, R_BODY);
-    s.setTextColor(pal.sub);
+    s.setTextColor(pal.sub, pal.card);
     s.drawString(line1, 400 - ox, 258 - oy);
     s.drawString(line2, 400 - ox, 292 - oy);
   });
