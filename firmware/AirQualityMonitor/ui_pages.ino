@@ -393,43 +393,64 @@ void toggleAsc() {
 }
 
 // ============================================================================
-//  Display test (tap the version line in settings): fine stripes and small
-//  text on black, to see whether colour fringes come from the signal timing.
-//  "Next mode" tries the next timing (LGFX::setTiming) and restarts.
+//  Display test (tap the version line in settings). Everything is drawn with
+//  plain solid pixels, no smoothing, to separate a wiring or signal problem
+//  from a drawing one:
+//   - boxes 1-3: grey solid, grey striped with black, grey chequered with black
+//     (same colour, just darker, if the signals are clean; pinker if not)
+//   - boxes 4-6: the same in white
+//   - ramps: grey, red, green, blue, each step one value brighter; any jump
+//     or wrong-coloured band means a data line is out of place
+//  "Next mode" tries the next signal setting (LGFX::setTiming/setDrive).
 // ============================================================================
+void testBox(LGFX_Sprite& s, int x, int y, int w, int h, uint32_t c, int kind) {
+  if (kind == 0) { s.fillRect(x, y, w, h, c); return; }
+  for (int yy = 0; yy < h; yy++)
+    for (int xx = 0; xx < w; xx++) {
+      bool on = kind == 1 ? (xx & 1) == 0 : ((xx + yy) & 1) == 0;
+      if (on) s.drawPixel(x + xx, y + yy, c);
+    }
+}
+
 void renderTest() {
-  char title[64];
+  static const StrId DRIVE[4] = {S_DRIVE_NORMAL, S_DRIVE_WEAK, S_DRIVE_STRONG, S_DRIVE_NORMAL};
+  char title[80];
   snprintf(title, sizeof title, "%s  -  %s %c (%d MHz, %s)", tr(S_TEST_TITLE), tr(S_DISPLAY_MODE),
-           'A' + settings.lcdMode, (settings.lcdMode & 2) ? 14 : 16, tr((settings.lcdMode & 1) ? S_EDGE_RISE : S_EDGE_FALL));
+           'A' + settings.lcdMode, settings.lcdMode == 3 ? 12 : 16, tr(DRIVE[settings.lcdMode]));
   pushElement(0, 0, 800, 480, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
     useFont(s, R_BODYB);
     s.setTextColor(pal.text, pal.bg);
     s.setTextDatum(textdatum_t::middle_left);
-    drawText(s, title, 24 - ox, 36 - oy);
+    drawText(s, title, 24 - ox, 32 - oy);
     useFont(s, R_LABEL);
     s.setTextColor(pal.sub, pal.bg);
-    drawText(s, tr(S_TEST_HINT), 24 - ox, 68 - oy);
+    drawText(s, tr(S_TEST_HINT), 24 - ox, 64 - oy);
 
-    // Black strip with white stripes: 1 px lines far apart, 1 px lines close,
-    // 2 px lines, and a solid block
-    s.fillRect(24 - ox, 92 - oy, 752, 270, 0x000000);
-    for (int i = 0; i < 16; i++) s.fillRect(44 + i * 12 - ox, 104 - oy, 1, 70, 0xFFFFFF);
-    for (int i = 0; i < 30; i++) s.fillRect(250 + i * 4 - ox, 104 - oy, 1, 70, 0xFFFFFF);
-    for (int i = 0; i < 16; i++) s.fillRect(390 + i * 6 - ox, 104 - oy, 2, 70, 0xFFFFFF);
-    s.fillRect(500 - ox, 104 - oy, 60, 70, 0xFFFFFF);
-    s.fillRect(580 - ox, 104 - oy, 60, 70, 0x808080);
-    s.fillRect(660 - ox, 104 - oy, 100, 70, 0x94A3B8);
-    // Small text, white and grey, on black
-    useFont(s, R_BODY);
-    s.setTextColor(0xFFFFFF, 0x000000);
-    drawText(s, "681 ppm  3,8 \xC2\xB5g/m\xC2\xB3  101 indeks  22,0 \xC2\xB0" "C", 44 - ox, 214 - oy);
-    s.setTextColor(0x94A3B8, 0x000000);
-    drawText(s, "681 ppm  3,8 \xC2\xB5g/m\xC2\xB3  101 indeks  22,0 \xC2\xB0" "C", 44 - ox, 250 - oy);
+    s.fillRect(24 - ox, 88 - oy, 752, 280, 0x000000);
+    // Boxes 1-6
+    const uint32_t BOXC[2] = {0x808080, 0xFFFFFF};
     useFont(s, R_LABEL);
     s.setTextColor(0xFFFFFF, 0x000000);
-    drawText(s, "Indeks VOC  \xC2\xB7  Dobrze  \xC2\xB7  Temperatura  \xC2\xB7  Wilgotno\xC5\x9B\xC4\x87", 44 - ox, 290 - oy);
-    s.setTextColor(0x94A3B8, 0x000000);
-    drawText(s, "Indeks VOC  \xC2\xB7  Dobrze  \xC2\xB7  Temperatura  \xC2\xB7  Wilgotno\xC5\x9B\xC4\x87", 44 - ox, 322 - oy);
+    s.setTextDatum(textdatum_t::top_center);
+    for (int i = 0; i < 6; i++) {
+      int bx = 44 + i * 122;
+      testBox(s, bx - ox, 100 - oy, 102, 60, BOXC[i / 3], i % 3);
+      char n[2] = {(char)('1' + i), 0};
+      drawText(s, n, bx + 51 - ox, 164 - oy);
+    }
+    // Ramps: grey, red, green, blue
+    for (int i = 0; i < 32; i++) {
+      int x = 44 + i * 22;
+      uint32_t v5 = (i << 3) | (i >> 2);                 // 5-bit step as 8-bit
+      uint32_t g6 = ((i * 2) << 2) | ((i * 2) >> 4);      // matching 6-bit green
+      s.fillRect(x - ox, 196 - oy, 22, 36, (v5 << 16) | (g6 << 8) | v5);
+      s.fillRect(x - ox, 238 - oy, 22, 36, v5 << 16);
+      s.fillRect(x - ox, 322 - oy, 22, 36, v5);
+    }
+    for (int j = 0; j < 64; j++) {
+      uint32_t g8 = (j << 2) | (j >> 4);
+      s.fillRect(44 + j * 11 - ox, 280 - oy, 11, 36, g8 << 8);
+    }
 
     drawButton(s, ox, oy, BTN_DOCAL[0], BTN_DOCAL[1], BTN_DOCAL[2], BTN_DOCAL[3], tr(S_TEST_NEXT), pal.accentBg, pal.accentFg);
     drawButton(s, ox, oy, BTN_CANCEL[0], BTN_CANCEL[1], BTN_CANCEL[2], BTN_CANCEL[3], tr(S_BACK), pal.btn, pal.btnText);
