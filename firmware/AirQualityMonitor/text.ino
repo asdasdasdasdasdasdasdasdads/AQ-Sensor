@@ -53,9 +53,9 @@ const char* tr(StrId id) {
     case S_TEST_HINT:          return PE("Pola 2-3 jak 1? Pola 5-6 jak 4? Paski płynne, szary bez różu?",
                                          "Boxes 2-3 like 1? 5-6 like 4? Ramps smooth, grey not pink?");
     case S_TEST_NEXT:          return PE("Następny tryb", "Next mode");
-    case S_DRIVE_NORMAL:       return PE("zwykły sygnał", "normal drive");
-    case S_DRIVE_WEAK:         return PE("słaby sygnał", "weak drive");
-    case S_DRIVE_STRONG:       return PE("mocny sygnał", "strong drive");
+    case S_DRIVE_NORMAL:       return PE("poprawka", "fix");
+    case S_DRIVE_WEAK:         return PE("poprawka, słaby sygnał", "fix, weak drive");
+    case S_DRIVE_STRONG:       return PE("stare ustawienie", "old setting");
     case S_UPDATES_ON:         return PE("aktualizacje: co noc", "updates: nightly");
     case S_UPDATES_OFF:        return PE("aktualizacje: wyłączone", "updates: off");
     case S_AUTO_THEME_INFO:    return PE("Motyw auto: jasny od wschodu (%s) do zachodu słońca (%s)",
