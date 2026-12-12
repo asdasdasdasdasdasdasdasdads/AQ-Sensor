@@ -22,7 +22,7 @@ const int DISP_W = 800, DISP_H = 480;
 // Called by the driver (in its interrupt) each time it has finished reading a
 // whole frame buffer. Frame buffers switch exactly at that point.
 static bool IRAM_ATTR onFrameRead(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t*, void*) {
-  rgbFrames++;
+  rgbFrames = rgbFrames + 1;              // (++ on a volatile is deprecated in C++20)
   return false;
 }
 
