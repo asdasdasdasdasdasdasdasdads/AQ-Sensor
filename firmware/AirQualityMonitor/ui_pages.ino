@@ -22,6 +22,8 @@ void renderMain() {
   switch (settings.style) {
     case ST_HALO:     renderHalo();     break;
     case ST_DAYLIGHT: renderDaylight(); break;
+    case ST_OKNO:     renderOkno();     break;
+    case ST_ZEGAR:    renderZegar();    break;
     default:          renderGlance();   break;
   }
   if (full) {
@@ -487,7 +489,9 @@ void onTap(int x, int y) {
     case SCR_MAIN: {
       if (x >= 690 && y < 84) { settingsTab = 0; goTo(SCR_SETTINGS); break; }   // gear, top right
       int i = settings.style == ST_HALO ? haloHit(x, y)
-            : settings.style == ST_DAYLIGHT ? daylightHit(x, y) : glanceHit(x, y);
+            : settings.style == ST_DAYLIGHT ? daylightHit(x, y)
+            : settings.style == ST_OKNO ? oknoHit(x, y)
+            : settings.style == ST_ZEGAR ? zegarHit(x, y) : glanceHit(x, y);
       if (i >= 0) { graphMetric = SHOW_ORDER[i]; goTo(SCR_GRAPH); }
       break;
     }

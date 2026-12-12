@@ -5,7 +5,7 @@
   https://github.com/asdasdasdasdasdasdasdasdads/AQ-Sensor
 
   Screens
-    - Three screen styles (Glance, Halo, Daylight), each in light and dark.
+    - Five screen styles (Glance, Halo, Daylight, Okno, Zegar), each in light and dark.
       Theme can follow sunrise/sunset at the saved location.
     - Polish (default) or English.
     - Tap a reading for its 24-hour graph; the gear (top right) opens Settings.
@@ -21,7 +21,7 @@
     sensor             SEN66, 24 h history, "is it getting better/worse"
     sun                sunrise/sunset for the automatic theme
     text               all on-screen text, Polish and English
-    ui_daylight / ui_glance / ui_halo   the three main screen styles
+    ui_daylight / ui_glance / ui_halo / ui_okno / ui_zegar   the main screen styles
     ui_pages           graph, settings and other pages, touch handling
 
   Arduino IDE  ->  Tools menu:
@@ -58,11 +58,13 @@
 #include "fonts_glance.h"
 #include "fonts_halo.h"
 #include "fonts_daylight.h"
+#include "fonts_okno.h"
+#include "fonts_zegar.h"
 
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 14;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 15;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -216,7 +218,7 @@ LGFX_Sprite textBuf;       // one line of text at a time (see drawText)
 //  the first function, because the Arduino IDE adds prototypes at that point.
 // ============================================================================
 enum Screen    { SCR_MAIN, SCR_GRAPH, SCR_SETTINGS, SCR_CAL, SCR_WIFI, SCR_TEST };
-enum Style     { ST_GLANCE = 0, ST_HALO, ST_DAYLIGHT, ST_COUNT };
+enum Style     { ST_GLANCE = 0, ST_HALO, ST_DAYLIGHT, ST_OKNO, ST_ZEGAR, ST_COUNT };
 enum ThemeMode { TM_AUTO = 0, TM_LIGHT, TM_DARK, TM_COUNT };
 enum Lang      { L_PL = 0, L_EN, L_COUNT };
 enum Level : int8_t { LV_NA = -1, LV_GOOD = 0, LV_FAIR = 1, LV_POOR = 2 };
@@ -261,6 +263,8 @@ enum FontId {
   FG_HEAD72, FG_HEAD50, FG_TITLE, FG_TIME, FG_VAL, FG_SUB, FG_BODY, FG_BODYB, FG_LABEL, FG_LABELB, FG_SMALL,
   FH_STATUS54, FH_STATUS40, FH_TITLE, FH_TIME, FH_VAL, FH_BODY, FH_BODYB, FH_MED, FH_LABEL, FH_TINY,
   FD_TITLE, FD_PILL, FD_ADVICE, FD_TIME, FD_VAL, FD_BODY, FD_BODYB, FD_MED, FD_LABEL, FD_SCALE,
+  FO_VAL40,
+  FZ_HEAD64, FZ_HEAD46, FZ_VAL84, FZ_LABEL26, FZ_SUB22, FZ_BODY18,
   FONT_COUNT
 };
 enum FontRole { R_HEAD_L, R_HEAD_M, R_TITLE, R_TIME, R_VAL, R_SUB, R_BODY, R_BODYB, R_LABEL, R_LABELB, R_SMALL, R_SCALE, R_PILL, ROLE_COUNT };
@@ -296,6 +300,12 @@ enum StrId {
 };
 
 typedef std::function<void(LGFX_Sprite&, int, int)> PaintFn;
+
+// Okno (ui_okno): what the window is doing, and the view outside
+enum WinState { WIN_SHUT, WIN_TILT, WIN_OPEN };
+struct OknoSky { uint32_t sky, blocks, eye, sun, haze, star, lit; bool night, smog; };
+// Zegar (ui_zegar): one ring piece per hour of the clock face, its worst level and thickness
+struct ZegarRing { int8_t lvl[12]; uint8_t th[12]; };
 struct Line2 { const char* head; const char* sub; };   // a headline and the line under it
 
 // ============================================================================

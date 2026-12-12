@@ -23,10 +23,16 @@ Wiring: [docs/WIRING.md](docs/WIRING.md). Enclosure and print files: [enclosure/
 `firmware/AirQualityMonitor/`. Open `AirQualityMonitor.ino` in the Arduino IDE;
 the other files open as tabs.
 
-- **Three screen styles**, each in light and dark:
+- **Five screen styles**, each in light and dark:
   - **Glance**: a big plain-language headline, the background tinted by the air quality, six small dials
   - **Halo**: a ring split into the four air readings, six readings with 24-hour trend lines
   - **Daylight**: instrument-style dials in a 3 × 2 grid
+  - **Okno** (window): a window with London outside. It opens when the room needs air, tilts for a
+    little air, and stays shut when there is smog outside. Day, night and smog skies; the readings sit on the sill
+  - **Zegar** (clock): a station clock whose ring shows the last 12 hours of air, a big verdict,
+    and a ticker that shows one reading at a time, large
+- **Smog outside**: when the outdoor PM2.5 is over 35 µg/m³ and worse than indoors, every style says
+  to keep the windows shut, or to air only briefly when the room is stuffy.
 - **Theme**: automatic (light from sunrise to sunset at the saved location, worked out on the board), light or dark.
 - **Language**: Polish (default) or English.
 - **Plain-language verdict** by cause: Świeże / Duszno / Zaduch / Dym / Zapachy / Spaliny, with advice.

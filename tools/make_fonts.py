@@ -67,6 +67,19 @@ STYLES = {
         ("D_LABEL", ARCHIVO, [700, 100], 13, TEXT),
         ("D_SCALE", ARCHIVO, [600, 100], 11, DIGITS),
     ],
+    # Okno reuses the Glance (Atkinson) fonts and adds the big sill readings
+    "okno": [
+        ("O_VAL40", ATK_B, None, 40, DIGITS),
+    ],
+    # Zegar: Archivo, slightly condensed so big words fit beside the clock
+    "zegar": [
+        ("Z_HEAD64", ARCHIVO, [750, 87.5], 64, HEAD),
+        ("Z_HEAD46", ARCHIVO, [750, 87.5], 46, HEAD),
+        ("Z_VAL84", ARCHIVO, [750, 87.5], 84, DIGITS),
+        ("Z_LABEL26", ARCHIVO, [600, 87.5], 26, TEXT),
+        ("Z_SUB22", ARCHIVO, [400, 87.5], 22, TEXT),
+        ("Z_BODY18", ARCHIVO, [500, 87.5], 18, TEXT),
+    ],
 }
 
 
