@@ -50,8 +50,8 @@ const char* tr(StrId id) {
     case S_DISPLAY_MODE:       return PE("Tryb ekranu", "Display mode");
     case S_RESTARTING:         return PE("Uruchamiam ponownie...", "Restarting...");
     case S_TEST_TITLE:         return PE("Test ekranu", "Display test");
-    case S_TEST_HINT:          return PE("Prawa krawędź: jakie kolory mają dwie ostatnie linie u góry, w środku i na dole?",
-                                         "Right edge: what colours are the last two lines, top, middle and bottom?");
+    case S_TEST_HINT:          return PE("Dotknij tytułu: jednolite ciemne ekrany (dotykaj, by przełączać).",
+                                         "Tap the title for plain dark screens (tap to step through).");
     case S_TEST_NEXT:          return PE("Następny tryb", "Next mode");
     case S_PORCH_0:            return PE("przerwy 8/8", "gaps 8/8");
     case S_PORCH_1:            return PE("przerwa po linii 40", "gap after line 40");

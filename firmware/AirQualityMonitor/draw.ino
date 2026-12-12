@@ -199,13 +199,15 @@ void pushElement(int x, int y, int w, int h, uint32_t bg, const PaintFn& paint) 
 //  layout keeps at least 18 px clear at the edges.
 // ============================================================================
 const int FLASH_FRAME = 10;
+// The frame stops short of the black right edge (EDGE_X) so it is the same
+// width all round, and so it never paints red into that edge for an instant
+// (that showed as a small red block flickering on the edge at each flash).
 void drawFlashFrame(bool on) {
   uint32_t c = on ? (darkNow ? 0xEF4444 : 0xDC2626) : pal.bg;
-  lcd.fillRect(0, 0, 800, FLASH_FRAME, c);
-  lcd.fillRect(0, 480 - FLASH_FRAME, 800, FLASH_FRAME, c);
+  lcd.fillRect(0, 0, EDGE_X, FLASH_FRAME, c);
+  lcd.fillRect(0, 480 - FLASH_FRAME, EDGE_X, FLASH_FRAME, c);
   lcd.fillRect(0, FLASH_FRAME, FLASH_FRAME, 480 - 2 * FLASH_FRAME, c);
-  lcd.fillRect(800 - FLASH_FRAME, FLASH_FRAME, FLASH_FRAME, 480 - 2 * FLASH_FRAME, c);
-  lcd.fillRect(EDGE_X, 0, 800 - EDGE_X, 480, 0x000000);
+  lcd.fillRect(EDGE_X - FLASH_FRAME, FLASH_FRAME, FLASH_FRAME, 480 - 2 * FLASH_FRAME, c);
 }
 
 // ============================================================================
@@ -232,10 +234,11 @@ void fillOutsideRects(uint32_t col) {
       for (int j = i; j > 0 && xa[j] < xa[j - 1]; j--) { std::swap(xa[j], xa[j - 1]); std::swap(xb[j], xb[j - 1]); }
     int x = 0;
     for (int i = 0; i < nx; i++) {
-      if (xa[i] > x) lcd.fillRect(x, y0, xa[i] - x, y1 - y0, col);
+      int e = min(xa[i], EDGE_X);                // never paint the black edge another colour
+      if (e > x) lcd.fillRect(x, y0, e - x, y1 - y0, col);
       x = max(x, xb[i]);
     }
-    if (x < 800) lcd.fillRect(x, y0, 800 - x, y1 - y0, col);
+    if (x < EDGE_X) lcd.fillRect(x, y0, EDGE_X - x, y1 - y0, col);
   }
   lcd.fillRect(EDGE_X, 0, 800 - EDGE_X, 480, 0x000000);
 }
