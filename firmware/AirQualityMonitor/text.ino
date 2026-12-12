@@ -162,6 +162,21 @@ const char* metricTitle(int m) {
   }
 }
 
+// Plain names for the big themes (Okno, Zegar); withCode adds the sensor's name
+const char* plainName(int m, bool withCode) {
+  switch (m) {
+    case M_CO2:  return "CO₂";
+    case M_PM25: return PE("Pył PM2.5", "PM2.5 dust");
+    case M_VOC:  return withCode ? PE("Zapachy (VOC)", "Odours (VOC)") : PE("Zapachy", "Odours");
+    case M_NOX:  return withCode ? PE("Spaliny (NOx)", "Fumes (NOx)") : PE("Spaliny", "Fumes");
+    case M_TEMP: return PE("Temperatura", "Temperature");
+    default:     return PE("Wilgotność", "Humidity");
+  }
+}
+
+// The unit beside a big reading; the two index readings show none
+const char* plainUnit(int m) { return (m == M_VOC || m == M_NOX) ? "" : metricUnit(m); }
+
 const char* metricUnit(int m) {
   switch (m) {
     case M_CO2:  return "ppm";
@@ -203,6 +218,14 @@ const char* pollenWord(float p) {
 }
 
 bool rudeActive() { return settings.rude && settings.lang == L_PL; }
+
+// Smog outside: the outdoor fine dust (Open-Meteo) is over the "fair" limit and
+// worse than the air indoors, so opening a window would let the worse air in.
+bool smogOutside() {
+  if (!outdoor.valid || isnan(outdoor.pm25) || outdoor.pm25 <= PM25_FAIR) return false;
+  float in = cur.v[M_PM25];
+  return isnan(in) || outdoor.pm25 > in;
+}
 
 // ---------------- What the air is like, in a word ----------------
 String airWord() {
@@ -258,6 +281,14 @@ const Line2 RUDE_FUMES[] = {
   {"Gaz, kurwa!", "Kuchenka wyłączona? Otwórz okno."},
   {"Spaliny jak na Marszałkowskiej", "Przewietrz, do cholery."},
 };
+const Line2 RUDE_SMOG[] = {
+  {"Nie otwieraj, kurwa, okna", "Na dworze smog jak w Krakowie w styczniu."},
+  {"Okno zostaje zamknięte", "Tam na zewnątrz to dopiero jest syf."},
+};
+const Line2 RUDE_SMOG_AIR[] = {
+  {"Duszno, a na dworze smog", "Uchyl okno na dwie minuty i zamykaj, do cholery."},
+  {"Kurwa, wybór jak w PRL-u", "Zaduch albo smog. Wietrz krótko, 2–3 minuty."},
+};
 const Line2 RUDE_COMFORT[] = {
   {"Ziąb jak w psiarni", "Powietrze świeże, ale zimno jak cholera."},
   {"Gorąco jak w saunie", "Powietrze świeże, ale można by tu chleb piec."},
@@ -268,6 +299,11 @@ const Line2 RUDE_COMFORT[] = {
 #define PICK(arr) (arr[rudePick % (sizeof(arr) / sizeof(arr[0]))])
 
 Line2 rudeLines() {
+  if (smogOutside()) {
+    int mc = AIR_METRICS[culprit];
+    if (stage == STG_GOOD || (stage != STG_BETTER && mc == M_PM25)) return PICK(RUDE_SMOG);
+    if (stage == STG_FAIR || stage == STG_POOR || stage == STG_WORSE) return PICK(RUDE_SMOG_AIR);
+  }
   if (stage == STG_WORSE)  return PICK(RUDE_WORSE);
   if (stage == STG_BETTER) return PICK(RUDE_BETTER);
   if (stage == STG_GOOD) {
@@ -293,8 +329,23 @@ Line2 airLines() {
   if (rudeActive())                  return rudeLines();
 
   int m = AIR_METRICS[culprit];
-  bool outsidePoor   = outdoor.valid && !isnan(outdoor.pm25) && outdoor.pm25 > PM25_FAIR;
+  bool outsidePoor   = smogOutside();
   bool outsidePollen = outdoor.valid && !isnan(outdoor.pollen) && outdoor.pollen >= POLLEN_HIGH;
+
+  // Smog outside changes the advice: keep the windows shut, or air only briefly
+  static char smogSub[96];
+  if (outsidePoor) {
+    snprintf(smogSub, sizeof smogSub, PE("Na zewnątrz smog: pył PM2.5 %s µg/m³. W domu jest lepiej.",
+                                        "Smog outside: PM2.5 %s µg/m³. It's better indoors."),
+             fmtNum(outdoor.pm25, 0).c_str());
+    if (stage == STG_GOOD)
+      return { PE("Nie otwieraj okna", "Keep the windows shut"), smogSub };
+    if (m == M_PM25 && stage != STG_BETTER)
+      return { PE("Zamknij okna", "Close the windows"), PE("Smog z zewnątrz wchodzi do domu.", "Smog from outside is getting in.") };
+    if (stage == STG_FAIR || stage == STG_POOR || stage == STG_WORSE)
+      return { stage == STG_FAIR ? PE("Robi się duszno", "Getting stuffy") : PE("Przewietrz krótko", "Air out briefly"),
+               PE("Na zewnątrz smog. Otwórz okno tylko na 2–3 minuty.", "Smog outside. Open a window for 2–3 minutes only.") };
+  }
 
   switch (stage) {
     case STG_GOOD: {
@@ -339,6 +390,11 @@ String adviceLine() {
   if (stage == STG_NA)               return tr(S_WARMING_MINUTE);
   if (rudeActive())                  return rudeLines().head;
   int m = AIR_METRICS[culprit];
+  if (smogOutside()) {
+    if (stage == STG_GOOD)                       return PE("Smog na zewnątrz. Nie otwieraj okna", "Smog outside. Keep windows shut");
+    if (m == M_PM25 && stage != STG_BETTER)      return PE("Smog wchodzi do domu. Zamknij okna", "Smog is getting in. Close windows");
+    if (stage != STG_BETTER)                     return PE("Smog na zewnątrz. Wietrz 2–3 minuty", "Smog outside. Air out 2–3 minutes");
+  }
   switch (stage) {
     case STG_GOOD:
       switch (comfortNote()) {
@@ -421,6 +477,8 @@ const char* styleName(int st) {
   switch (st) {
     case ST_HALO:     return "Halo";
     case ST_DAYLIGHT: return "Daylight";
+    case ST_OKNO:     return PE("Okno", "Window");
+    case ST_ZEGAR:    return PE("Zegar", "Clock");
     default:          return "Glance";
   }
 }

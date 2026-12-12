@@ -41,6 +41,15 @@ void fontsInit() {
   fontSlot(FD_MED,    FONT_D_MED,    sizeof(FONT_D_MED));
   fontSlot(FD_LABEL,  FONT_D_LABEL,  sizeof(FONT_D_LABEL));
   fontSlot(FD_SCALE,  FONT_D_SCALE,  sizeof(FONT_D_SCALE));
+
+  fontSlot(FO_VAL40,   FONT_O_VAL40,   sizeof(FONT_O_VAL40));
+
+  fontSlot(FZ_HEAD64,  FONT_Z_HEAD64,  sizeof(FONT_Z_HEAD64));
+  fontSlot(FZ_HEAD46,  FONT_Z_HEAD46,  sizeof(FONT_Z_HEAD46));
+  fontSlot(FZ_VAL84,   FONT_Z_VAL84,   sizeof(FONT_Z_VAL84));
+  fontSlot(FZ_LABEL26, FONT_Z_LABEL26, sizeof(FONT_Z_LABEL26));
+  fontSlot(FZ_SUB22,   FONT_Z_SUB22,   sizeof(FONT_Z_SUB22));
+  fontSlot(FZ_BODY18,  FONT_Z_BODY18,  sizeof(FONT_Z_BODY18));
 }
 
 // Font tables are parsed the first time each font is used
@@ -60,6 +69,8 @@ FontId roleFont(FontRole r) {
     { FG_HEAD72,   FG_HEAD50,   FG_TITLE, FG_TIME, FG_VAL, FG_SUB,    FG_BODY, FG_BODYB, FG_LABEL, FG_LABELB, FG_SMALL, FG_SMALL, FG_BODYB },
     { FH_STATUS54, FH_STATUS40, FH_TITLE, FH_TIME, FH_VAL, FH_MED,    FH_BODY, FH_BODYB, FH_LABEL, FH_LABEL,  FH_TINY,  FH_TINY,  FH_BODYB },
     { FD_TITLE,    FD_TITLE,    FD_TITLE, FD_TIME, FD_VAL, FD_ADVICE, FD_BODY, FD_BODYB, FD_MED,   FD_LABEL,  FD_LABEL, FD_SCALE, FD_PILL  },
+    { FG_HEAD72,   FG_HEAD50,   FG_TITLE, FG_TIME, FG_VAL, FG_SUB,    FG_BODY, FG_BODYB, FG_LABEL, FG_LABELB, FG_SMALL, FG_SMALL, FG_BODYB },   // Okno
+    { FZ_HEAD64,   FZ_HEAD46,   FD_TITLE, FD_TIME, FD_VAL, FZ_SUB22,  FD_BODY, FD_BODYB, FD_MED,   FD_LABEL,  FD_LABEL, FD_SCALE, FD_PILL  },   // Zegar
   };
   return MAP[settings.style][r];
 }
@@ -148,6 +159,42 @@ Pal makePal(int style, bool dark, int level) {
   p.btnText = p.text;
   p.accentBg = style == ST_HALO ? 0x2563EB : (style == ST_GLANCE ? p.accent : p.text);
   p.accentFg = style == ST_HALO ? 0xFFFFFF : p.bg;
+
+  if (style == ST_OKNO) {            // a pale wall round a white window frame
+    p.bg   = dark ? 0x1A222C : 0xDCE3E9;
+    p.card = dark ? 0x232D39 : 0xF4F6F8;
+    p.border = dark ? 0x3A4757 : 0xC7D0D8;
+    p.text = dark ? 0xEEF2F6 : 0x1C2731;
+    p.sub  = dark ? 0xAEB9C5 : 0x4E5C69;
+    p.faint = dark ? 0x8794A3 : 0x6B7885;
+    p.advice = p.text;
+    static const uint32_t Z_D[3] = {0x6EE7B7, 0xFCD34D, 0xFF8A7A}, Z_L[3] = {0x2E9E62, 0xD99A1E, 0xD64B3F};
+    static const uint32_t W_L[3] = {0x1C7A4A, 0x8C5B00, 0xB8322A};
+    for (int i = 0; i < 3; i++) { p.zone[i] = dark ? Z_D[i] : Z_L[i]; p.word[i] = dark ? Z_D[i] : W_L[i]; }
+    p.btn = dark ? 0x2A3542 : 0xC9D3DC;
+  } else if (style == ST_ZEGAR) {    // a deep blue wall with a white station clock
+    p.bg   = dark ? 0x0D1422 : 0x1E3D6E;
+    p.card = dark ? 0x1C2738 : 0x2B4F87;
+    p.border = p.card;
+    p.text = dark ? 0xE9EEF6 : 0xFFFFFF;
+    p.sub  = dark ? 0x9AA7BC : 0xC3CEE0;
+    p.faint = dark ? 0x75839A : 0x9DB0CE;
+    p.advice = p.text;
+    static const uint32_t Z_D[3] = {0x5DBFA0, 0xE9B44C, 0xFF6B5B}, Z_L[3] = {0xBDEBD7, 0xFFC857, 0xFF6B5B};
+    for (int i = 0; i < 3; i++) { p.zone[i] = dark ? Z_D[i] : Z_L[i]; p.word[i] = p.zone[i]; }
+    p.btn = p.card;
+  }
+  if (style == ST_OKNO || style == ST_ZEGAR) {
+    p.accent = p.word[lv];
+    p.line = blend(p.text, p.bg, 0.18f);
+    p.btnText = p.text;
+    p.accentBg = p.text;
+    p.accentFg = p.bg;
+    p.dim = 0.28f;
+    p.knobFill = p.card;
+    p.knobStroke = p.text;
+    for (int i = 0; i < 3; i++) { p.pillBg[i] = p.zone[i]; p.pillFg[i] = p.bg; }
+  }
   return p;
 }
 
@@ -378,6 +425,78 @@ void aaArc(LGFX_Sprite& s, float cx, float cy, float r, float a0, float a1, floa
         d = sqrtf(min(d0, d1)) - hw;
       }
       aaPut(s, px, py, c, aaCov(d));
+    }
+  }
+}
+
+// Filled convex polygon (points in either winding order), anti-aliased by the
+// distance to its nearest edge. Used for the window's sash and London's spires.
+void aaPoly(LGFX_Sprite& s, const float* xs, const float* ys, int n, uint32_t c) {
+  if (n < 3) return;
+  float bx0 = xs[0], by0 = ys[0], bx1 = xs[0], by1 = ys[0], area = 0;
+  for (int i = 0; i < n; i++) {
+    bx0 = min(bx0, xs[i]); bx1 = max(bx1, xs[i]); by0 = min(by0, ys[i]); by1 = max(by1, ys[i]);
+    int j = (i + 1) % n;
+    area += xs[i] * ys[j] - xs[j] * ys[i];
+  }
+  if (fabsf(area) < 1e-3f) return;
+  float sign = area > 0 ? 1.0f : -1.0f;
+  // Each edge as a line ex*x + ey*y + ec = signed distance, positive outside
+  float ex[8], ey[8], ec[8];
+  n = min(n, 8);
+  for (int i = 0; i < n; i++) {
+    int j = (i + 1) % n;
+    float dx = xs[j] - xs[i], dy = ys[j] - ys[i], len = sqrtf(dx * dx + dy * dy);
+    if (len < 1e-4f) { ex[i] = ey[i] = 0; ec[i] = -1e9f; continue; }
+    ex[i] = sign * dy / len; ey[i] = sign * -dx / len;   // outward normal
+    ec[i] = -(ex[i] * xs[i] + ey[i] * ys[i]);
+  }
+  int x0, y0, x1, y1;
+  if (!aaBox(s, bx0 - 1, by0 - 1, bx1 + 1, by1 + 1, x0, y0, x1, y1)) return;
+  for (int py = y0; py <= y1; py++) {
+    for (int px = x0; px <= x1; px++) {
+      float d = -1e9f;
+      for (int i = 0; i < n; i++) d = max(d, ex[i] * px + ey[i] * py + ec[i]);
+      if (d < 0.5f) aaPut(s, px, py, c, aaCov(d));
+    }
+  }
+}
+
+// Filled box with float corners (x0, y0)-(x1, y1), soft at its edges
+void aaRectF(LGFX_Sprite& s, float x0, float y0, float x1, float y1, uint32_t c) {
+  float xs[4] = {x0, x1, x1, x0}, ys[4] = {y0, y0, y1, y1};
+  aaPoly(s, xs, ys, 4, c);
+}
+
+// Piece of a ring between radii r0 and r1 and clock angles d0..d1 (degrees,
+// 0 = 12 o'clock, clockwise, less than 180 apart), with straight ends
+void aaSector(LGFX_Sprite& s, float cx, float cy, float r0, float r1, float d0, float d1, uint32_t c) {
+  float a0 = d0 * (float)M_PI / 180, a1 = d1 * (float)M_PI / 180;
+  // Unit vectors along each end, in screen coordinates (y down)
+  float u0x = sinf(a0), u0y = -cosf(a0), u1x = sinf(a1), u1y = -cosf(a1);
+  // Tight box: the four corners, plus any of the four compass points inside the angle
+  float bx0 = 1e9f, by0 = 1e9f, bx1 = -1e9f, by1 = -1e9f;
+  auto grow = [&](float x, float y) { bx0 = min(bx0, x); bx1 = max(bx1, x); by0 = min(by0, y); by1 = max(by1, y); };
+  grow(cx + r0 * u0x, cy + r0 * u0y); grow(cx + r1 * u0x, cy + r1 * u0y);
+  grow(cx + r0 * u1x, cy + r0 * u1y); grow(cx + r1 * u1x, cy + r1 * u1y);
+  for (int k = 0; k < 4; k++) {
+    float d = k * 90.0f;
+    float t = fmodf(d - d0 + 720.0f, 360.0f);
+    if (t <= d1 - d0) grow(cx + r1 * sinf(d * (float)M_PI / 180), cy - r1 * cosf(d * (float)M_PI / 180));
+  }
+  int x0, y0, x1, y1;
+  if (!aaBox(s, bx0 - 1, by0 - 1, bx1 + 1, by1 + 1, x0, y0, x1, y1)) return;
+  for (int py = y0; py <= y1; py++) {
+    float dy = py - cy;
+    for (int px = x0; px <= x1; px++) {
+      float dx = px - cx;
+      float r = sqrtf(dx * dx + dy * dy);
+      float d = max(r0 - r, r - r1);
+      // Distance past each straight end (positive = outside the angle)
+      float e0 = -(u0x * dy - u0y * dx);   // left of the start edge is outside
+      float e1 = (u1x * dy - u1y * dx);
+      d = max(d, max(e0, e1));
+      if (d < 0.5f) aaPut(s, px, py, c, aaCov(d));
     }
   }
 }
