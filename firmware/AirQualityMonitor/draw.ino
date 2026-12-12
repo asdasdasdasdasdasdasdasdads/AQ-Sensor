@@ -209,8 +209,6 @@ void refreshPal() {
 //  so the RGB panel never sees one huge memory copy (that caused flicker).
 //  The paint function draws in element coordinates minus (ox, oy).
 // ============================================================================
-void pushPause() { if (piecePause) delay(25); }   // LovyanGFX driver only (see display.ino)
-
 bool pieceBegin(int w, int h) {
   piece.deleteSprite();
   piece.setColorDepth(16);
@@ -232,10 +230,8 @@ void pushElement(int x, int y, int w, int h, uint32_t bg, const PaintFn& paint) 
       if (!pieceBegin(pw, ph)) continue;
       piece.fillScreen(bg);
       paint(piece, ox, oy);
-      if (!edgeMarkers && edgeX < 800 && x + ox + pw > edgeX) piece.fillRect(edgeX - (x + ox), 0, 800 - edgeX, ph, 0x000000);
       dispPush(piece, x + ox, y + oy);
       piece.deleteSprite();
-      pushPause();
     }
   }
 }
@@ -246,15 +242,12 @@ void pushElement(int x, int y, int w, int h, uint32_t bg, const PaintFn& paint) 
 //  layout keeps at least 18 px clear at the edges.
 // ============================================================================
 const int FLASH_FRAME = 10;
-// The frame stops short of the black right edge (edgeX) so it is the same
-// width all round, and so it never paints red into that edge for an instant
-// (that showed as a small red block flickering on the edge at each flash).
 void drawFlashFrame(bool on) {
   uint32_t c = on ? (darkNow ? 0xEF4444 : 0xDC2626) : pal.bg;
-  dispFill(0, 0, edgeX, FLASH_FRAME, c);
-  dispFill(0, 480 - FLASH_FRAME, edgeX, FLASH_FRAME, c);
+  dispFill(0, 0, 800, FLASH_FRAME, c);
+  dispFill(0, 480 - FLASH_FRAME, 800, FLASH_FRAME, c);
   dispFill(0, FLASH_FRAME, FLASH_FRAME, 480 - 2 * FLASH_FRAME, c);
-  dispFill(edgeX - FLASH_FRAME, FLASH_FRAME, FLASH_FRAME, 480 - 2 * FLASH_FRAME, c);
+  dispFill(800 - FLASH_FRAME, FLASH_FRAME, FLASH_FRAME, 480 - 2 * FLASH_FRAME, c);
 }
 
 // ============================================================================
@@ -281,13 +274,11 @@ void fillOutsideRects(uint32_t col) {
       for (int j = i; j > 0 && xa[j] < xa[j - 1]; j--) { std::swap(xa[j], xa[j - 1]); std::swap(xb[j], xb[j - 1]); }
     int x = 0;
     for (int i = 0; i < nx; i++) {
-      int e = min(xa[i], edgeX);                 // never paint the black edge another colour
-      if (e > x) dispFill(x, y0, e - x, y1 - y0, col);
+      if (xa[i] > x) dispFill(x, y0, xa[i] - x, y1 - y0, col);
       x = max(x, xb[i]);
     }
-    if (x < edgeX) dispFill(x, y0, edgeX - x, y1 - y0, col);
+    if (x < 800) dispFill(x, y0, 800 - x, y1 - y0, col);
   }
-  if (edgeX < 800) dispFill(edgeX, 0, 800 - edgeX, 480, 0x000000);
 }
 
 // ============================================================================

@@ -2,20 +2,14 @@
 //  Screen output
 // ============================================================================
 // Everything is drawn with LovyanGFX into small off-screen pieces first (see
-// pushElement in draw.ino). This file is the part that puts them on the panel.
-//
-// Display modes (switch them on the display test: tap the version line in
-// settings, then "Next mode"):
-//   A: Espressif's RGB driver, bounce buffers, double-buffered (default).
-//      A screen is drawn into a hidden frame buffer and swapped in whole
-//      between two refreshes, so the pieces never appear one by one.
-//   B: as A but single-buffered: pieces show as they are drawn.
-//   C: the LovyanGFX driver, the old way, kept as a fallback.
-// Bounce buffers: the driver copies the next few lines from PSRAM into fast
-// internal RAM just ahead of the display, so busy PSRAM can't starve the
-// picture. Without them (tried earlier) the screen flickered.
-// If the screen ever shows nothing usable, hold a finger on it for 10 seconds:
-// it switches to mode C and restarts.
+// pushElement in draw.ino). This file is the part that puts them on the panel,
+// with Espressif's RGB panel driver:
+//   - Double-buffered: a screen is drawn into a hidden frame buffer and swapped
+//     in whole between two refreshes, so the pieces never appear one by one.
+//     (If there's ever not enough memory for two buffers, it runs with one.)
+//   - Bounce buffers: the driver copies the next few lines from PSRAM into fast
+//     internal RAM just ahead of the display, so busy PSRAM can't starve the
+//     picture. Without them (tried earlier) the screen flickered.
 // ============================================================================
 const int DISP_W = 800, DISP_H = 480;
 
@@ -81,22 +75,14 @@ bool espInit(bool doubleBuffer) {
   return true;
 }
 
-void dispInit(int mode) {
-  useLgfx    = mode == 2;
-  piecePause = false;
-  if (!useLgfx && !espInit(mode == 0)) {
-    Serial.println("Espressif display driver didn't start: using LovyanGFX");
-    useLgfx = true;
-    settings.lcdMode = 2;             // shown as mode C (not saved)
+void dispInit() {
+  if (espInit(true)) {
+    Serial.println("Display: double buffer");
+  } else if (espInit(false)) {
+    Serial.println("Display: single buffer (not enough memory for two)");
+  } else {
+    Serial.println("Display driver didn't start");
   }
-  if (useLgfx) {
-    lcd.setTiming();
-    lcd.init();
-    piecePause = true;                // that driver flickers without it
-  }
-  edgeX = useLgfx ? 796 : 800;        // black right edge only with LovyanGFX (see edgeX)
-  Serial.printf("Display: mode %c, %s\n", 'A' + settings.lcdMode,
-                useLgfx ? "LovyanGFX" : (rgbDouble ? "Espressif, double buffer" : "Espressif"));
 }
 
 // Make CPU writes to the frame buffer visible to the display. With bounce
@@ -154,7 +140,6 @@ void dispCommit() {
 // Copy a 16-bit sprite to the screen at (x, y). LovyanGFX keeps sprite pixels
 // byte-swapped; the panel wants them the other way round.
 void dispPush(LGFX_Sprite& sp, int x, int y) {
-  if (useLgfx) { sp.pushSprite(&lcd, x, y); return; }
   const int w = sp.width(), h = sp.height();
   const uint16_t* src = (const uint16_t*)sp.getBuffer();
   if (!src || !rgbFb) return;
@@ -173,7 +158,6 @@ void dispPush(LGFX_Sprite& sp, int x, int y) {
 
 // Solid rectangle straight onto the screen (colour as 0xRRGGBB)
 void dispFill(int x, int y, int w, int h, uint32_t rgb) {
-  if (useLgfx) { lcd.fillRect(x, y, w, h, rgb); return; }
   if (!rgbFb) return;
   const int x0 = max(0, x), y0 = max(0, y);
   const int x1 = min(DISP_W, x + w), y1 = min(DISP_H, y + h);

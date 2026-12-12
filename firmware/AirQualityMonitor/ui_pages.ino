@@ -141,7 +141,7 @@ void renderGraph() {
 }
 
 // ============================================================================
-//  Settings page: two tabs
+//  Settings page: two tabs, everyday settings and Service (held to open)
 // ============================================================================
 const int BTN_BACK[4] = {624, 16, 160, 56};
 const int TAB_RECT[2][4] = {{16, 84, 240, 48}, {264, 84, 300, 48}};
@@ -185,8 +185,7 @@ String locationLine() {
 }
 
 String versionLine() {
-  return String(tr(S_VERSION)) + " " + FW_VERSION + "  ·  " + (strlen(UPDATE_REPO) ? tr(S_UPDATES_ON) : tr(S_UPDATES_OFF))
-         + "  ·  " + tr(S_DISPLAY_MODE) + " " + (char)('A' + settings.lcdMode);
+  return String(tr(S_VERSION)) + " " + FW_VERSION + "  ·  " + (strlen(UPDATE_REPO) ? tr(S_UPDATES_ON) : tr(S_UPDATES_OFF));
 }
 
 String themeInfoLine() {
@@ -267,7 +266,6 @@ void renderSettings() {
     s.setTextColor(pal.sub, pal.bg);
     s.setTextDatum(textdatum_t::middle_left);
     for (int i = 0; i < ni; i++) drawText(s, info[i].c_str(), 24 - ox, 362 + i * 24 - oy);
-    versionLineY = 362 + (ni - 1) * 24;     // the version line is always last
   });
 }
 
@@ -325,7 +323,6 @@ void renderCurrent() {
     case SCR_SETTINGS: renderSettings(); break;
     case SCR_CAL:      renderCal();      break;
     case SCR_WIFI:     renderWifi();     break;
-    case SCR_TEST:     renderTest();     break;
   }
 }
 
@@ -395,99 +392,13 @@ void toggleAsc() {
 }
 
 // ============================================================================
-//  Display test (tap the version line in settings). Everything is drawn with
-//  plain solid pixels, no smoothing, to separate a wiring or signal problem
-//  from a drawing one:
-//   - boxes 1-3: grey solid, grey striped with black, grey chequered with black
-//     (same colour, just darker, if the signals are clean; pinker if not)
-//   - boxes 4-6: the same in white
-//   - ramps: grey, red, green, blue, each step one value brighter; any jump
-//     or wrong-coloured band means a data line is out of place
-//  "Next mode" tries the next signal setting (LGFX::setTiming).
-// ============================================================================
-void testBox(LGFX_Sprite& s, int x, int y, int w, int h, uint32_t c, int kind) {
-  if (kind == 0) { s.fillRect(x, y, w, h, c); return; }
-  for (int yy = 0; yy < h; yy++)
-    for (int xx = 0; xx < w; xx++) {
-      bool on = kind == 1 ? (xx & 1) == 0 : ((xx + yy) & 1) == 0;
-      if (on) s.drawPixel(x + xx, y + yy, c);
-    }
-}
-
-void renderTest() {
-  if (testPlain >= 0) {
-    // Plain screen: every pixel the same dark colour in one fill, the edge
-    // included. Nothing drawn, blended or pieced together, so anything odd
-    // still showing (like the speckled column near the right edge) is the panel.
-    static const uint32_t PLAIN[3] = {0x161E31, 0x161616, 0x0E2620};   // Halo, Daylight, Glance dark
-    dispFillScreen(PLAIN[testPlain % 3]);
-    return;
-  }
-  static const StrId PORCH[3] = {S_DRV_A, S_DRV_B, S_DRV_C};
-  char title[80];
-  snprintf(title, sizeof title, "%s  -  %s %c (%s)", tr(S_TEST_TITLE), tr(S_DISPLAY_MODE),
-           'A' + settings.lcdMode, tr(PORCH[settings.lcdMode]));
-  edgeMarkers = true;
-  pushElement(0, 0, 800, 480, pal.bg, [&](LGFX_Sprite& s, int ox, int oy) {
-    useFont(s, R_BODYB);
-    s.setTextColor(pal.text, pal.bg);
-    s.setTextDatum(textdatum_t::middle_left);
-    drawText(s, title, 24 - ox, 32 - oy);
-    useFont(s, R_LABEL);
-    s.setTextColor(pal.sub, pal.bg);
-    drawText(s, tr(S_TEST_HINT), 24 - ox, 64 - oy);
-
-    s.fillRect(24 - ox, 88 - oy, 752, 280, 0x000000);
-    // Boxes 1-6
-    const uint32_t BOXC[2] = {0x808080, 0xFFFFFF};
-    useFont(s, R_LABEL);
-    s.setTextColor(0xFFFFFF, 0x000000);
-    s.setTextDatum(textdatum_t::top_center);
-    for (int i = 0; i < 6; i++) {
-      int bx = 44 + i * 122;
-      testBox(s, bx - ox, 100 - oy, 102, 60, BOXC[i / 3], i % 3);
-      char n[2] = {(char)('1' + i), 0};
-      drawText(s, n, bx + 51 - ox, 164 - oy);
-    }
-    // Ramps: grey, red, green, blue
-    for (int i = 0; i < 32; i++) {
-      int x = 44 + i * 22;
-      uint32_t v5 = (i << 3) | (i >> 2);                 // 5-bit step as 8-bit
-      uint32_t g6 = ((i * 2) << 2) | ((i * 2) >> 4);      // matching 6-bit green
-      s.fillRect(x - ox, 196 - oy, 22, 36, (v5 << 16) | (g6 << 8) | v5);
-      s.fillRect(x - ox, 238 - oy, 22, 36, v5 << 16);
-      s.fillRect(x - ox, 322 - oy, 22, 36, v5);
-    }
-    for (int j = 0; j < 64; j++) {
-      uint32_t g8 = (j << 2) | (j >> 4);
-      s.fillRect(44 + j * 11 - ox, 280 - oy, 11, 36, g8 << 8);
-    }
-
-    drawButton(s, ox, oy, BTN_DOCAL[0], BTN_DOCAL[1], BTN_DOCAL[2], BTN_DOCAL[3], tr(S_TEST_NEXT), pal.accentBg, pal.accentFg);
-    drawButton(s, ox, oy, BTN_CANCEL[0], BTN_CANCEL[1], BTN_CANCEL[2], BTN_CANCEL[3], tr(S_BACK), pal.btn, pal.btnText);
-
-    // Edge markers, one pixel wide, in the last two columns:
-    //   column 799 (rightmost): white / red / green, top to bottom
-    //   column 798 (next in):   green / white / red
-    // What they turn into shows how those columns get scrambled.
-    const uint32_t C799[3] = {0xFFFFFF, 0xFF0000, 0x00FF00};
-    const uint32_t C798[3] = {0x00FF00, 0xFFFFFF, 0xFF0000};
-    for (int k = 0; k < 3; k++) {
-      s.drawFastVLine(799 - ox, k * 160 - oy, 160, C799[k]);
-      s.drawFastVLine(798 - ox, k * 160 - oy, 160, C798[k]);
-    }
-  });
-  edgeMarkers = false;
-}
-
-// ============================================================================
 //  Touch handling
 // ============================================================================
 void onTap(int x, int y) {
   lastInteraction = millis();
   switch (screen) {
     case SCR_MAIN: {
-      if (x >= 690 && y < 84) { settingsTab = 0; goTo(SCR_SETTINGS); break; }   // gear, top right
+      if (x >= 690 && y < 84) { settingsTab = 0; serviceOpen = false; goTo(SCR_SETTINGS); break; }   // gear, top right
       int i = settings.style == ST_HALO ? haloHit(x, y)
             : settings.style == ST_DAYLIGHT ? daylightHit(x, y)
             : settings.style == ST_OKNO ? oknoHit(x, y)
@@ -502,9 +413,13 @@ void onTap(int x, int y) {
 
     case SCR_SETTINGS: {
       if (hitRect(x, y, BTN_BACK)) { goTo(SCR_MAIN); break; }
-      if (x < 560 && abs(y - versionLineY) <= 12) { testPlain = -1; goTo(SCR_TEST); break; }   // display test
-      for (int t = 0; t < 2; t++)
-        if (hitRect(x, y, TAB_RECT[t])) { settingsTab = t; renderSettings(); return; }
+      if (hitRect(x, y, TAB_RECT[0])) { settingsTab = 0; renderSettings(); return; }
+      if (hitRect(x, y, TAB_RECT[1])) {
+        if (serviceOpen) settingsTab = 1;
+        else showToast(tr(S_HOLD_SERVICE));     // kept behind a long press, so it isn't opened by accident
+        renderSettings();
+        return;
+      }
       for (int row = 0; row < 3; row++) {
         for (int col = 0; col < 2; col++) {
           int r[4];
@@ -551,33 +466,23 @@ void onTap(int x, int y) {
       else if (hitRect(x, y, BTN_CANCEL)) { goTo(SCR_SETTINGS); }
       break;
 
-    case SCR_TEST:
-      if (testPlain >= 0) {                              // plain screens: next colour, then back
-        testPlain = testPlain < 2 ? testPlain + 1 : -1;
-        renderTest();
-        break;
-      }
-      if (y < 84) { testPlain = 0; renderTest(); break; } // tap the title: plain dark screens
-      if (hitRect(x, y, BTN_DOCAL)) {                  // next display timing: save, restart, come back here
-        settings.lcdMode = (settings.lcdMode + 1) % 3;
-        saveSettings();
-        char m[2] = {(char)('A' + settings.lcdMode), 0};
-        drawMessage(tr(S_DISPLAY_MODE), m, tr(S_RESTARTING));
-        bootToTest = BOOT_TO_TEST;
-        delay(1200);
-        ESP.restart();
-      } else if (hitRect(x, y, BTN_CANCEL)) {
-        settingsTab = 1;
-        goTo(SCR_SETTINGS);
-      }
-      break;
-
     case SCR_WIFI:
       if (hitRect(x, y, BTN_CANCEL)) {
         if (WiFi.status() != WL_CONNECTED) stopPortal();
         goTo(SCR_SETTINGS);
       }
       break;
+  }
+}
+
+// A finger held still for 2 seconds. Only the Settings page's Service tab uses it.
+void onHold(int x, int y) {
+  lastInteraction = millis();
+  if (screen == SCR_SETTINGS && hitRect(x, y, TAB_RECT[1])) {
+    serviceOpen = true;
+    settingsTab = 1;
+    toast = "";
+    renderSettings();
   }
 }
 
@@ -590,18 +495,6 @@ void pollTouch() {
 
   if (down) lastDownAt = now;
   bool fingerUp = !down && now - lastDownAt >= 100;   // debounce: must stay lifted 100 ms
-
-  // Safety net: a finger held on the glass for 10 seconds switches to display
-  // mode C (the old driver) and restarts, in case a new mode shows nothing.
-  if (down && !holding) { holding = true; holdStart = now; }
-  if (fingerUp) holding = false;
-  if (holding && now - holdStart >= 10000 && settings.lcdMode != 2) {
-    settings.lcdMode = 2;
-    saveSettings();
-    bootToTest = BOOT_TO_TEST;
-    delay(100);
-    ESP.restart();
-  }
 
   // Screen dark: a touch only turns it back on, it doesn't press anything
   if (screenOff) {
@@ -623,7 +516,12 @@ void pollTouch() {
 
   if (down && !touching) {
     touching = true;
+    holdDone = false;
     touchStart = now; touchX = x; touchY = y;
+  }
+  if (touching && down && !holdDone && now - touchStart >= 2000) {
+    holdDone = true;
+    onHold(touchX, touchY);
   }
   if (touching && fingerUp) {
     touching = false;

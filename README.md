@@ -40,9 +40,10 @@ the other files open as tabs.
   screen blinks once a second (never during the night window); "Coraz lepiej" once a window is open.
 - **Tryb chamski** (rude mode): optional, Polish only, off by default.
 - **Graphs**: tap any reading for its last 24 hours.
-- **Settings** (gear, top right), in two tabs:
+- **Settings** (gear, top right), in two tabs. *Serwis* opens only when you hold it for 2 seconds,
+  so the calibration settings can't be changed by accident:
   - *Ekran*: style, theme, language, night screen-off times, rude mode, screen off now
-  - *Czujnik i sieć*: sensor fan clean (also automatic weekly, never at night), CO₂ calibration,
+  - *Serwis*: sensor fan clean (also automatic weekly, never at night), CO₂ calibration,
     automatic CO₂ self-calibration, temperature offset, Wi-Fi setup, check for update
 - **Night mode**: the screen switches off overnight (default 23:00–07:00); a tap lights it for a minute.
 - **Wi-Fi (optional)**: clock, outside conditions from Open-Meteo, updates over Wi-Fi.
@@ -68,7 +69,7 @@ The first install has to be over USB. After that the monitor can update itself.
 2. On GitHub: **Releases → Draft a new release**, tag **`v5`** (must match `FW_VERSION`), **Publish**.
 3. The *Build firmware* action compiles it and attaches `AirQualityMonitor.ino.bin` to the release.
 4. Monitors check GitHub a few minutes after connecting and nightly around 3 am, and install
-   anything newer. *Settings → Czujnik i sieć → Sprawdź aktualizację* checks straight away.
+   anything newer. *Settings → Serwis (hold) → Sprawdź aktualizację* checks straight away.
 
 Every push also gets compiled by the action, so a change that doesn't build shows up as a red ✗.
 

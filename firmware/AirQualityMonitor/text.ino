@@ -8,7 +8,7 @@ const char* tr(StrId id) {
     case S_SETTINGS:           return PE("Ustawienia", "Settings");
     case S_BACK:               return PE("Wstecz", "Back");
     case S_TAB_DISPLAY:        return PE("Ekran", "Display");
-    case S_TAB_SENSOR:         return PE("Czujnik i sieć", "Sensor & network");
+    case S_TAB_SENSOR:         return PE("Serwis", "Service");
     case S_STYLE:              return PE("Wygląd", "Style");
     case S_THEME:              return PE("Motyw", "Theme");
     case S_THEME_AUTO:         return PE("auto", "auto");
@@ -47,15 +47,6 @@ const char* tr(StrId id) {
     case S_LOCATION_UNSET:     return PE("nie ustawiono (wpisz w konfiguracji Wi-Fi)", "not set (enter it in Wi-Fi setup)");
     case S_LOOKING_UP:         return PE(" (szukam…)", " (looking up…)");
     case S_VERSION:            return PE("Wersja oprogramowania", "Software version");
-    case S_DISPLAY_MODE:       return PE("Tryb ekranu", "Display mode");
-    case S_RESTARTING:         return PE("Uruchamiam ponownie...", "Restarting...");
-    case S_TEST_TITLE:         return PE("Test ekranu", "Display test");
-    case S_TEST_HINT:          return PE("Dotknij tytułu: jednolite ekrany. Przytrzymaj ekran 10 s: stary sterownik.",
-                                         "Tap the title: plain screens. Hold the screen 10 s: old driver.");
-    case S_TEST_NEXT:          return PE("Następny tryb", "Next mode");
-    case S_DRV_A:              return PE("Espressif, podwójny bufor", "Espressif, double buffer");
-    case S_DRV_B:              return PE("Espressif, pojedynczy bufor", "Espressif, single buffer");
-    case S_DRV_C:              return PE("stary sterownik LovyanGFX", "old LovyanGFX driver");
     case S_UPDATES_ON:         return PE("aktualizacje: co noc", "updates: nightly");
     case S_UPDATES_OFF:        return PE("aktualizacje: wyłączone", "updates: off");
     case S_AUTO_THEME_INFO:    return PE("Motyw auto: jasny od wschodu (%s) do zachodu słońca (%s)",
@@ -124,6 +115,7 @@ const char* tr(StrId id) {
     case S_WARN_PORTAL:        return PE("Tryb konfiguracji Wi-Fi", "Wi-Fi setup mode");
     case S_WARN_FAULT:         return PE("Błąd czujnika – zobacz ustawienia", "Sensor fault – see settings");
     case S_WARN_FAN:           return PE("Wentylator czujnika wymaga uwagi", "Sensor fan needs attention");
+    case S_HOLD_SERVICE:       return PE("Serwis: przytrzymaj 2 sekundy", "Service: hold for 2 seconds");
     default:                   return "";
   }
 }
