@@ -59,7 +59,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 11;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 12;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -194,6 +194,7 @@ LGFX lcd;
 // read as part of the bezel, except the display test, which draws markers.
 const int EDGE_X = 796;
 bool      edgeMarkers = false;     // true only while drawing the display test
+int       testPlain = -1;          // display test: -1 = test pattern, 0-2 = plain dark screen
 LGFX_Sprite piece(&lcd);   // small reusable off-screen buffer (see pushElement)
 LGFX_Sprite textBuf;       // one line of text at a time (see drawText)
 

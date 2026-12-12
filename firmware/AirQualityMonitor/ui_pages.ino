@@ -413,6 +413,14 @@ void testBox(LGFX_Sprite& s, int x, int y, int w, int h, uint32_t c, int kind) {
 }
 
 void renderTest() {
+  if (testPlain >= 0) {
+    // Plain screen: every pixel the same dark colour in one fill, the edge
+    // included. Nothing drawn, blended or pieced together, so anything odd
+    // still showing (like the speckled column near the right edge) is the panel.
+    static const uint32_t PLAIN[3] = {0x161E31, 0x161616, 0x0E2620};   // Halo, Daylight, Glance dark
+    lcd.fillScreen(PLAIN[testPlain % 3]);
+    return;
+  }
   static const StrId PORCH[4] = {S_PORCH_0, S_PORCH_1, S_PORCH_2, S_PORCH_3};
   char title[80];
   snprintf(title, sizeof title, "%s  -  %s %c (%s)", tr(S_TEST_TITLE), tr(S_DISPLAY_MODE),
@@ -490,7 +498,7 @@ void onTap(int x, int y) {
 
     case SCR_SETTINGS: {
       if (hitRect(x, y, BTN_BACK)) { goTo(SCR_MAIN); break; }
-      if (x < 560 && abs(y - versionLineY) <= 12) { goTo(SCR_TEST); break; }   // display test
+      if (x < 560 && abs(y - versionLineY) <= 12) { testPlain = -1; goTo(SCR_TEST); break; }   // display test
       for (int t = 0; t < 2; t++)
         if (hitRect(x, y, TAB_RECT[t])) { settingsTab = t; renderSettings(); return; }
       for (int row = 0; row < 3; row++) {
@@ -540,6 +548,12 @@ void onTap(int x, int y) {
       break;
 
     case SCR_TEST:
+      if (testPlain >= 0) {                              // plain screens: next colour, then back
+        testPlain = testPlain < 2 ? testPlain + 1 : -1;
+        renderTest();
+        break;
+      }
+      if (y < 84) { testPlain = 0; renderTest(); break; } // tap the title: plain dark screens
       if (hitRect(x, y, BTN_DOCAL)) {                  // next display timing: save, restart, come back here
         settings.lcdMode = (settings.lcdMode + 1) & 3;
         saveSettings();
