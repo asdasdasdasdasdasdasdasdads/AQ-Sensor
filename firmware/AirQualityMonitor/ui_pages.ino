@@ -418,10 +418,10 @@ void renderTest() {
     // included. Nothing drawn, blended or pieced together, so anything odd
     // still showing (like the speckled column near the right edge) is the panel.
     static const uint32_t PLAIN[3] = {0x161E31, 0x161616, 0x0E2620};   // Halo, Daylight, Glance dark
-    lcd.fillScreen(PLAIN[testPlain % 3]);
+    dispFillScreen(PLAIN[testPlain % 3]);
     return;
   }
-  static const StrId PORCH[4] = {S_PORCH_0, S_PORCH_1, S_PORCH_2, S_PORCH_3};
+  static const StrId PORCH[4] = {S_DRV_A, S_DRV_B, S_DRV_C, S_DRV_D};
   char title[80];
   snprintf(title, sizeof title, "%s  -  %s %c (%s)", tr(S_TEST_TITLE), tr(S_DISPLAY_MODE),
            'A' + settings.lcdMode, tr(PORCH[settings.lcdMode]));
@@ -586,6 +586,18 @@ void pollTouch() {
 
   if (down) lastDownAt = now;
   bool fingerUp = !down && now - lastDownAt >= 100;   // debounce: must stay lifted 100 ms
+
+  // Safety net: a finger held on the glass for 10 seconds switches to display
+  // mode D (the old driver) and restarts, in case a new mode shows nothing.
+  if (down && !holding) { holding = true; holdStart = now; }
+  if (fingerUp) holding = false;
+  if (holding && now - holdStart >= 10000 && settings.lcdMode != 3) {
+    settings.lcdMode = 3;
+    saveSettings();
+    bootToTest = BOOT_TO_TEST;
+    delay(100);
+    ESP.restart();
+  }
 
   // Screen dark: a touch only turns it back on, it doesn't press anything
   if (screenOff) {
