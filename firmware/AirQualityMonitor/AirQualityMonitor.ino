@@ -37,8 +37,6 @@
 
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
-#include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
-#include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
 #include <esp_lcd_panel_rgb.h>       // Espressif's RGB panel driver (see display.ino)
 #include <esp_lcd_panel_ops.h>
 #include <esp_cache.h>
@@ -64,7 +62,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 15;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 16;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -124,92 +122,19 @@ const uint8_t NIGHT_DEFAULT       = 3;               // 23:00-07:00
 
 const uint8_t SEN66_ADDR = 0x6B;
 
-// ============================================================================
-//  Display driver (800x480 RGB panel)
-// ============================================================================
-class LGFX : public lgfx::LGFX_Device {
-public:
-  lgfx::Bus_RGB   _bus;
-  lgfx::Panel_RGB _panel;
-
-  LGFX() {
-    {
-      auto c = _panel.config();
-      c.memory_width = 800;  c.memory_height = 480;
-      c.panel_width  = 800;  c.panel_height  = 480;
-      c.offset_x = 0;        c.offset_y = 0;
-      _panel.config(c);
-    }
-    {
-      auto c = _panel.config_detail();
-      c.use_psram = 1;
-      _panel.config_detail(c);
-    }
-    {
-      auto c = _bus.config();
-      c.panel = &_panel;
-      c.pin_d0  = GPIO_NUM_14; c.pin_d1  = GPIO_NUM_38; c.pin_d2  = GPIO_NUM_18;  // blue
-      c.pin_d3  = GPIO_NUM_17; c.pin_d4  = GPIO_NUM_10;
-      c.pin_d5  = GPIO_NUM_39; c.pin_d6  = GPIO_NUM_0;  c.pin_d7  = GPIO_NUM_45;  // green
-      c.pin_d8  = GPIO_NUM_48; c.pin_d9  = GPIO_NUM_47; c.pin_d10 = GPIO_NUM_21;
-      c.pin_d11 = GPIO_NUM_1;  c.pin_d12 = GPIO_NUM_2;  c.pin_d13 = GPIO_NUM_42;  // red
-      c.pin_d14 = GPIO_NUM_41; c.pin_d15 = GPIO_NUM_40;
-
-      c.pin_henable = GPIO_NUM_5;
-      c.pin_vsync   = GPIO_NUM_3;
-      c.pin_hsync   = GPIO_NUM_46;
-      c.pin_pclk    = GPIO_NUM_7;
-      c.freq_write  = 16000000;
-
-      // Waveshare's own panel timings: short blanking = ~39 Hz refresh at 16 MHz
-      c.hsync_polarity = 0; c.hsync_front_porch = 8; c.hsync_pulse_width = 4; c.hsync_back_porch = 8;
-      c.vsync_polarity = 0; c.vsync_front_porch = 8; c.vsync_pulse_width = 4; c.vsync_back_porch = 8;
-      c.pclk_active_neg = 1;
-      c.de_idle_high    = 0;
-      c.pclk_idle_high  = 1;   // LovyanGFX: this sets the output clock edge (see setTiming)
-      _bus.config(c);
-    }
-    _panel.setBus(&_bus);
-    setPanel(&_panel);
-  }
-
-  // Only used in display mode D (the LovyanGFX driver, kept as a fallback).
-  // LovyanGFX 1.3.1 ignores pclk_active_neg and sets the output clock edge
-  // from pclk_idle_high instead, so that is the flag to set. (ESP-IDF sets the
-  // same register from pclk_active_neg, which Waveshare sets to 1.)
-  void setTiming() {
-    auto c = _bus.config();
-    c.freq_write     = 16000000;
-    c.pclk_idle_high = 1;
-    _bus.config(c);
-  }
-};
-
-LGFX lcd;                          // the LovyanGFX driver, used only in display mode D
-
 // --- Screen output (display.ino)
-esp_lcd_panel_handle_t rgbPanel = nullptr;   // Espressif's driver (display modes A and B)
+esp_lcd_panel_handle_t rgbPanel = nullptr;   // Espressif's RGB panel driver
 uint16_t* rgbFb      = nullptr;    // the frame buffer we draw into (PSRAM, RGB565 as the panel reads it)
 uint16_t* rgbFbs[2]  = {nullptr, nullptr};   // both buffers when double-buffered
 int       rgbBack    = 1;          // which of rgbFbs we draw into (the other is on screen)
 bool      rgbDouble  = false;      // double-buffered: draw out of sight, swap in whole
 volatile uint32_t rgbFrames = 0;   // frames the driver has finished reading (counted in its interrupt)
-bool      useLgfx    = false;      // true: mode C, or Espressif's driver failed to start
 bool      rgbBounce  = false;      // Espressif's driver runs with bounce buffers
-bool      piecePause = false;      // short pause between screen pieces (LovyanGFX driver only)
 // Parts of the screen drawn since the last swap, to copy across afterwards
 int16_t   dirtyRects[32][4];
 int       nDirty = 0;
 bool      dirtyOverflow = false;
 int       dirtyBox[4] = {0, 0, 0, 0};   // x0, y0, x1, y1 of everything drawn
-// With the LovyanGFX driver the panel shows a faint speckled column a few
-// pixels in from the right edge on busy dark screens (a plain screen is
-// clean), so in mode C the last 4 columns stay black. 800 = no black edge.
-int       edgeX = 800;
-bool      edgeMarkers = false;     // true only while drawing the display test
-int       testPlain = -1;          // display test: -1 = test pattern, 0-2 = plain dark screen
-bool      holding = false;         // finger down, for the 10-second display reset
-uint32_t  holdStart = 0;
 LGFX_Sprite piece;         // small reusable off-screen buffer (see pushElement)
 LGFX_Sprite textBuf;       // one line of text at a time (see drawText)
 
@@ -217,7 +142,7 @@ LGFX_Sprite textBuf;       // one line of text at a time (see drawText)
 //  Types. Everything used in a function signature is declared here, before
 //  the first function, because the Arduino IDE adds prototypes at that point.
 // ============================================================================
-enum Screen    { SCR_MAIN, SCR_GRAPH, SCR_SETTINGS, SCR_CAL, SCR_WIFI, SCR_TEST };
+enum Screen    { SCR_MAIN, SCR_GRAPH, SCR_SETTINGS, SCR_CAL, SCR_WIFI };
 enum Style     { ST_GLANCE = 0, ST_HALO, ST_DAYLIGHT, ST_OKNO, ST_ZEGAR, ST_COUNT };
 enum ThemeMode { TM_AUTO = 0, TM_LIGHT, TM_DARK, TM_COUNT };
 enum Lang      { L_PL = 0, L_EN, L_COUNT };
@@ -284,7 +209,7 @@ enum StrId {
   S_CLEAN_FAN, S_CALIBRATE, S_ASC, S_ON, S_OFF, S_TEMP_OFFSET, S_WIFI_SETUP, S_CHECK_UPDATE,
   S_SENSOR, S_SENSOR_OK, S_SENSOR_NONE, S_SENSOR_FAULT, S_SENSOR_FAN, S_FAN_CLEANED, S_FAN_AUTO,
   S_WIFI, S_WIFI_CONNECTED, S_WIFI_NOT_CONNECTED, S_WIFI_NOT_SET, S_NEEDS_WIFI_CLOCK,
-  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_DISPLAY_MODE, S_RESTARTING, S_TEST_TITLE, S_TEST_HINT, S_TEST_NEXT, S_DRV_A, S_DRV_B, S_DRV_C, S_UPDATES_ON, S_UPDATES_OFF,
+  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_UPDATES_ON, S_UPDATES_OFF,
   S_AUTO_THEME_INFO, S_AUTO_THEME_NOCLOCK,
   S_OUTSIDE, S_OUTSIDE_LABEL, S_POLLEN, S_NOW, S_PAST24, S_TAP_BACK, S_NOT_ENOUGH_DATA,
   S_H24_AGO, S_H18, S_H12, S_H6, S_HNOW,
@@ -295,7 +220,7 @@ enum StrId {
   S_WIFI_TITLE, S_WIFI_1, S_WIFI_2, S_WIFI_3, S_WIFI_4, S_WIFI_5, S_WIFI_6, S_WIFI_WAITING, S_WIFI_PRESS_DONE,
   S_UPDATING, S_DONT_UNPLUG, S_TAKES_MINUTE, S_CHECKING_UPDATES, S_UP_TO_DATE, S_UPDATES_NOT_SET,
   S_NO_WIFI, S_UPDATE_UNREACHABLE, S_UPDATE_FAILED,
-  S_WARN_PORTAL, S_WARN_FAULT, S_WARN_FAN,
+  S_WARN_PORTAL, S_WARN_FAULT, S_WARN_FAN, S_HOLD_SERVICE,
   STR_COUNT
 };
 
@@ -325,7 +250,6 @@ struct Settings {
   uint8_t  theme = TM_AUTO;
   uint8_t  lang  = L_PL;
   bool     rude  = false;
-  uint8_t  lcdMode = 0;           // display driver mode A-C, see display.ino
 } settings;
 
 // ============================================================================
@@ -388,10 +312,7 @@ bool     wasConnected = false;
 // --- screens
 Screen   screen = SCR_MAIN;
 int      graphMetric = 0;
-int      settingsTab = 0;        // 0 = display, 1 = sensor & network
-int      versionLineY = -100;    // where the version line was drawn (tap it for the display test)
-RTC_NOINIT_ATTR uint32_t bootToTest;   // survives ESP.restart(): reopen the display test after a mode change
-const uint32_t BOOT_TO_TEST = 0x7E57AB1Eu;
+int      settingsTab = 0;        // 0 = everyday (Ekran), 1 = Service (held to open)
 uint32_t lastInteraction = 0;
 String   toast;                  // short result message shown on the settings page
 uint32_t toastAt = 0;
@@ -400,7 +321,8 @@ String   frameKey;               // style/theme/language the main screen was las
 uint32_t lastClockCheck = 0, lastWifiRender = 0, lastHourTick = 0;
 
 // --- touch
-bool     touching = false, waitRelease = false;
+bool     touching = false, waitRelease = false, holdDone = false;
+bool     serviceOpen = false;    // the Service tab was opened (held) on this visit to Settings
 uint32_t touchStart = 0, lastTouchPoll = 0, lastDownAt = 0, ignoreUntil = 0;
 int      touchX = 0, touchY = 0;
 
@@ -448,18 +370,14 @@ void setup() {
 
   expanderInit();
   touchInit();
-  dispInit(settings.lcdMode);
+  dispInit();
   fontsInit();
   updateTheme(true);
   dispFillScreen(pal.bg);
   renderMain();
-  if (bootToTest == BOOT_TO_TEST) {        // restarted from the display test: go back to it
-    bootToTest = 0;
-    goTo(SCR_TEST);
-  }
   dispCommit();                            // put the first screen up before the backlight comes on
   wasNight = isNightNow();
-  if (wasNight && screen != SCR_TEST) screenOff = true;   // restarted overnight: stay dark until touched
+  if (wasNight) screenOff = true;   // restarted overnight: stay dark until touched
   else          setBacklight(true);
 
   // Wi-Fi (optional): reconnect to saved network in the background
@@ -632,7 +550,6 @@ void loadSettings() {
   settings.theme          = prefs.getUChar("theme", TM_AUTO);
   settings.lang           = prefs.getUChar("lang", L_PL);
   settings.rude           = prefs.getBool("rude", false);
-  settings.lcdMode        = prefs.getUChar("lcd5", 0) % 3;   // new key: earlier test modes meant something else
   if (settings.night >= NIGHT_PRESET_COUNT) settings.night = NIGHT_DEFAULT;
   if (settings.style >= ST_COUNT)           settings.style = ST_GLANCE;
   if (settings.theme >= TM_COUNT)           settings.theme = TM_AUTO;
@@ -652,6 +569,5 @@ void saveSettings() {
   prefs.putUChar("theme", settings.theme);
   prefs.putUChar("lang", settings.lang);
   prefs.putBool("rude", settings.rude);
-  prefs.putUChar("lcd5", settings.lcdMode);
   dispAfterFlashWrite();                   // flash writes can upset the screen feed
 }
