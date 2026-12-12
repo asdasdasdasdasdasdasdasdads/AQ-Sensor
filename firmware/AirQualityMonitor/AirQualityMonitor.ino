@@ -39,6 +39,9 @@
 #include <LovyanGFX.hpp>
 #include <lgfx/v1/platforms/esp32s3/Panel_RGB.hpp>
 #include <lgfx/v1/platforms/esp32s3/Bus_RGB.hpp>
+#include <esp_lcd_panel_rgb.h>       // Espressif's RGB panel driver (see display.ino)
+#include <esp_lcd_panel_ops.h>
+#include <esp_cache.h>
 #include <Wire.h>
 #include <SensirionI2cSen66.h>
 #include <WiFi.h>
@@ -59,7 +62,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 12;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 13;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -168,34 +171,35 @@ public:
     setPanel(&_panel);
   }
 
-  // Display signal settings, chosen on the display test screen (tap the
-  // version line in settings). All use the clock edge fix below; they differ
-  // in the pause either side of each line (front porch: after the line's
-  // last pixel, back porch: before its first), in clock ticks.
-  //   0: 8 / 8 (Waveshare's)   1: front 40   2: back 40   3: both 40
+  // Only used in display mode D (the LovyanGFX driver, kept as a fallback).
   // LovyanGFX 1.3.1 ignores pclk_active_neg and sets the output clock edge
   // from pclk_idle_high instead, so that is the flag to set. (ESP-IDF sets the
   // same register from pclk_active_neg, which Waveshare sets to 1.)
-  void setTiming(int mode) {
+  void setTiming() {
     auto c = _bus.config();
-    c.freq_write        = 16000000;
-    c.pclk_idle_high    = 1;
-    c.hsync_front_porch = (mode == 1 || mode == 3) ? 40 : 8;
-    c.hsync_back_porch  = (mode == 2 || mode == 3) ? 40 : 8;
+    c.freq_write     = 16000000;
+    c.pclk_idle_high = 1;
     _bus.config(c);
   }
 };
 
-LGFX lcd;
-// On dark colours this panel shows a faint speckled column a couple of pixels
-// in from the right edge. Colour markers in the last two columns came out
-// right, so the signal is fine there and it looks like the panel itself.
-// Everything keeps the last 4 columns (under half a millimetre) black so they
-// read as part of the bezel, except the display test, which draws markers.
-const int EDGE_X = 796;
+LGFX lcd;                          // the LovyanGFX driver, used only in display mode D
+
+// --- Screen output (display.ino)
+esp_lcd_panel_handle_t rgbPanel = nullptr;   // Espressif's driver (display modes A-C)
+uint16_t* rgbFb      = nullptr;    // its frame buffer in PSRAM, RGB565 as the panel reads it
+bool      useLgfx    = false;      // true: mode D, or Espressif's driver failed to start
+bool      rgbBounce  = false;      // Espressif's driver runs with bounce buffers
+bool      piecePause = true;       // short pause between screen pieces (see pushElement)
+// With the LovyanGFX driver the panel shows a faint speckled column a few
+// pixels in from the right edge on busy dark screens (a plain screen is
+// clean), so in mode D the last 4 columns stay black. 800 = no black edge.
+int       edgeX = 800;
 bool      edgeMarkers = false;     // true only while drawing the display test
 int       testPlain = -1;          // display test: -1 = test pattern, 0-2 = plain dark screen
-LGFX_Sprite piece(&lcd);   // small reusable off-screen buffer (see pushElement)
+bool      holding = false;         // finger down, for the 10-second display reset
+uint32_t  holdStart = 0;
+LGFX_Sprite piece;         // small reusable off-screen buffer (see pushElement)
 LGFX_Sprite textBuf;       // one line of text at a time (see drawText)
 
 // ============================================================================
@@ -267,7 +271,7 @@ enum StrId {
   S_CLEAN_FAN, S_CALIBRATE, S_ASC, S_ON, S_OFF, S_TEMP_OFFSET, S_WIFI_SETUP, S_CHECK_UPDATE,
   S_SENSOR, S_SENSOR_OK, S_SENSOR_NONE, S_SENSOR_FAULT, S_SENSOR_FAN, S_FAN_CLEANED, S_FAN_AUTO,
   S_WIFI, S_WIFI_CONNECTED, S_WIFI_NOT_CONNECTED, S_WIFI_NOT_SET, S_NEEDS_WIFI_CLOCK,
-  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_DISPLAY_MODE, S_RESTARTING, S_TEST_TITLE, S_TEST_HINT, S_TEST_NEXT, S_PORCH_0, S_PORCH_1, S_PORCH_2, S_PORCH_3, S_UPDATES_ON, S_UPDATES_OFF,
+  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_DISPLAY_MODE, S_RESTARTING, S_TEST_TITLE, S_TEST_HINT, S_TEST_NEXT, S_DRV_A, S_DRV_B, S_DRV_C, S_DRV_D, S_UPDATES_ON, S_UPDATES_OFF,
   S_AUTO_THEME_INFO, S_AUTO_THEME_NOCLOCK,
   S_OUTSIDE, S_OUTSIDE_LABEL, S_POLLEN, S_NOW, S_PAST24, S_TAP_BACK, S_NOT_ENOUGH_DATA,
   S_H24_AGO, S_H18, S_H12, S_H6, S_HNOW,
@@ -302,7 +306,7 @@ struct Settings {
   uint8_t  theme = TM_AUTO;
   uint8_t  lang  = L_PL;
   bool     rude  = false;
-  uint8_t  lcdMode = 0;           // display signal timing, see LGFX::setTiming
+  uint8_t  lcdMode = 0;           // display driver mode A-D, see display.ino
 } settings;
 
 // ============================================================================
@@ -425,11 +429,10 @@ void setup() {
 
   expanderInit();
   touchInit();
-  lcd.setTiming(settings.lcdMode);
-  lcd.init();
+  dispInit(settings.lcdMode);
   fontsInit();
   updateTheme(true);
-  lcd.fillScreen(pal.bg);
+  dispFillScreen(pal.bg);
   renderMain();
   if (bootToTest == BOOT_TO_TEST) {        // restarted from the display test: go back to it
     bootToTest = 0;
@@ -607,7 +610,7 @@ void loadSettings() {
   settings.theme          = prefs.getUChar("theme", TM_AUTO);
   settings.lang           = prefs.getUChar("lang", L_PL);
   settings.rude           = prefs.getBool("rude", false);
-  settings.lcdMode        = prefs.getUChar("lcd3", 0) & 3;   // new key: earlier test modes meant something else
+  settings.lcdMode        = prefs.getUChar("lcd4", 0) & 3;   // new key: earlier test modes meant something else
   if (settings.night >= NIGHT_PRESET_COUNT) settings.night = NIGHT_DEFAULT;
   if (settings.style >= ST_COUNT)           settings.style = ST_GLANCE;
   if (settings.theme >= TM_COUNT)           settings.theme = TM_AUTO;
@@ -627,5 +630,6 @@ void saveSettings() {
   prefs.putUChar("theme", settings.theme);
   prefs.putUChar("lang", settings.lang);
   prefs.putBool("rude", settings.rude);
-  prefs.putUChar("lcd3", settings.lcdMode);
+  prefs.putUChar("lcd4", settings.lcdMode);
+  dispAfterFlashWrite();                   // flash writes can upset the screen feed
 }
