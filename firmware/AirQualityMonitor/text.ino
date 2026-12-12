@@ -53,10 +53,9 @@ const char* tr(StrId id) {
     case S_TEST_HINT:          return PE("Dotknij tytułu: jednolite ekrany. Przytrzymaj ekran 10 s: stary sterownik.",
                                          "Tap the title: plain screens. Hold the screen 10 s: old driver.");
     case S_TEST_NEXT:          return PE("Następny tryb", "Next mode");
-    case S_DRV_A:              return PE("sterownik Espressif + bufor", "Espressif driver + buffer");
-    case S_DRV_B:              return PE("sterownik Espressif, bez bufora", "Espressif driver, no buffer");
-    case S_DRV_C:              return PE("Espressif + bufor, bez przerw", "Espressif + buffer, no pauses");
-    case S_DRV_D:              return PE("stary sterownik LovyanGFX", "old LovyanGFX driver");
+    case S_DRV_A:              return PE("Espressif, podwójny bufor", "Espressif, double buffer");
+    case S_DRV_B:              return PE("Espressif, pojedynczy bufor", "Espressif, single buffer");
+    case S_DRV_C:              return PE("stary sterownik LovyanGFX", "old LovyanGFX driver");
     case S_UPDATES_ON:         return PE("aktualizacje: co noc", "updates: nightly");
     case S_UPDATES_OFF:        return PE("aktualizacje: wyłączone", "updates: off");
     case S_AUTO_THEME_INFO:    return PE("Motyw auto: jasny od wschodu (%s) do zachodu słońca (%s)",

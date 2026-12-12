@@ -421,7 +421,7 @@ void renderTest() {
     dispFillScreen(PLAIN[testPlain % 3]);
     return;
   }
-  static const StrId PORCH[4] = {S_DRV_A, S_DRV_B, S_DRV_C, S_DRV_D};
+  static const StrId PORCH[3] = {S_DRV_A, S_DRV_B, S_DRV_C};
   char title[80];
   snprintf(title, sizeof title, "%s  -  %s %c (%s)", tr(S_TEST_TITLE), tr(S_DISPLAY_MODE),
            'A' + settings.lcdMode, tr(PORCH[settings.lcdMode]));
@@ -555,7 +555,7 @@ void onTap(int x, int y) {
       }
       if (y < 84) { testPlain = 0; renderTest(); break; } // tap the title: plain dark screens
       if (hitRect(x, y, BTN_DOCAL)) {                  // next display timing: save, restart, come back here
-        settings.lcdMode = (settings.lcdMode + 1) & 3;
+        settings.lcdMode = (settings.lcdMode + 1) % 3;
         saveSettings();
         char m[2] = {(char)('A' + settings.lcdMode), 0};
         drawMessage(tr(S_DISPLAY_MODE), m, tr(S_RESTARTING));
@@ -588,11 +588,11 @@ void pollTouch() {
   bool fingerUp = !down && now - lastDownAt >= 100;   // debounce: must stay lifted 100 ms
 
   // Safety net: a finger held on the glass for 10 seconds switches to display
-  // mode D (the old driver) and restarts, in case a new mode shows nothing.
+  // mode C (the old driver) and restarts, in case a new mode shows nothing.
   if (down && !holding) { holding = true; holdStart = now; }
   if (fingerUp) holding = false;
-  if (holding && now - holdStart >= 10000 && settings.lcdMode != 3) {
-    settings.lcdMode = 3;
+  if (holding && now - holdStart >= 10000 && settings.lcdMode != 2) {
+    settings.lcdMode = 2;
     saveSettings();
     bootToTest = BOOT_TO_TEST;
     delay(100);

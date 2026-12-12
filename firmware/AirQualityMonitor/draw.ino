@@ -162,7 +162,7 @@ void refreshPal() {
 //  so the RGB panel never sees one huge memory copy (that caused flicker).
 //  The paint function draws in element coordinates minus (ox, oy).
 // ============================================================================
-void pushPause() { if (piecePause) delay(25); }
+void pushPause() { if (piecePause) delay(25); }   // LovyanGFX driver only (see display.ino)
 
 bool pieceBegin(int w, int h) {
   piece.deleteSprite();
@@ -610,4 +610,5 @@ void drawMessage(const char* title, const char* line1, const char* line2) {
     drawText(s, line1, 400 - ox, 258 - oy);
     drawText(s, line2, 400 - ox, 292 - oy);
   });
+  dispCommit();                            // shown now: a long job follows
 }

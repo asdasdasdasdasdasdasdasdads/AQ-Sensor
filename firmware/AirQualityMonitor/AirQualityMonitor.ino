@@ -62,7 +62,7 @@
 // ============================================================================
 //  Your settings
 // ============================================================================
-const int   FW_VERSION = 13;   // bump this, then publish a GitHub release named v<number>
+const int   FW_VERSION = 14;   // bump this, then publish a GitHub release named v<number>
 
 // Updates over Wi-Fi: the board asks GitHub for the latest release of this repo
 // and installs it if its tag (v5, v6, ...) is newer than FW_VERSION.
@@ -186,14 +186,23 @@ public:
 LGFX lcd;                          // the LovyanGFX driver, used only in display mode D
 
 // --- Screen output (display.ino)
-esp_lcd_panel_handle_t rgbPanel = nullptr;   // Espressif's driver (display modes A-C)
-uint16_t* rgbFb      = nullptr;    // its frame buffer in PSRAM, RGB565 as the panel reads it
-bool      useLgfx    = false;      // true: mode D, or Espressif's driver failed to start
+esp_lcd_panel_handle_t rgbPanel = nullptr;   // Espressif's driver (display modes A and B)
+uint16_t* rgbFb      = nullptr;    // the frame buffer we draw into (PSRAM, RGB565 as the panel reads it)
+uint16_t* rgbFbs[2]  = {nullptr, nullptr};   // both buffers when double-buffered
+int       rgbBack    = 1;          // which of rgbFbs we draw into (the other is on screen)
+bool      rgbDouble  = false;      // double-buffered: draw out of sight, swap in whole
+volatile uint32_t rgbFrames = 0;   // frames the driver has finished reading (counted in its interrupt)
+bool      useLgfx    = false;      // true: mode C, or Espressif's driver failed to start
 bool      rgbBounce  = false;      // Espressif's driver runs with bounce buffers
-bool      piecePause = true;       // short pause between screen pieces (see pushElement)
+bool      piecePause = false;      // short pause between screen pieces (LovyanGFX driver only)
+// Parts of the screen drawn since the last swap, to copy across afterwards
+int16_t   dirtyRects[32][4];
+int       nDirty = 0;
+bool      dirtyOverflow = false;
+int       dirtyBox[4] = {0, 0, 0, 0};   // x0, y0, x1, y1 of everything drawn
 // With the LovyanGFX driver the panel shows a faint speckled column a few
 // pixels in from the right edge on busy dark screens (a plain screen is
-// clean), so in mode D the last 4 columns stay black. 800 = no black edge.
+// clean), so in mode C the last 4 columns stay black. 800 = no black edge.
 int       edgeX = 800;
 bool      edgeMarkers = false;     // true only while drawing the display test
 int       testPlain = -1;          // display test: -1 = test pattern, 0-2 = plain dark screen
@@ -271,7 +280,7 @@ enum StrId {
   S_CLEAN_FAN, S_CALIBRATE, S_ASC, S_ON, S_OFF, S_TEMP_OFFSET, S_WIFI_SETUP, S_CHECK_UPDATE,
   S_SENSOR, S_SENSOR_OK, S_SENSOR_NONE, S_SENSOR_FAULT, S_SENSOR_FAN, S_FAN_CLEANED, S_FAN_AUTO,
   S_WIFI, S_WIFI_CONNECTED, S_WIFI_NOT_CONNECTED, S_WIFI_NOT_SET, S_NEEDS_WIFI_CLOCK,
-  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_DISPLAY_MODE, S_RESTARTING, S_TEST_TITLE, S_TEST_HINT, S_TEST_NEXT, S_DRV_A, S_DRV_B, S_DRV_C, S_DRV_D, S_UPDATES_ON, S_UPDATES_OFF,
+  S_LOCATION, S_LOCATION_UNSET, S_LOOKING_UP, S_VERSION, S_DISPLAY_MODE, S_RESTARTING, S_TEST_TITLE, S_TEST_HINT, S_TEST_NEXT, S_DRV_A, S_DRV_B, S_DRV_C, S_UPDATES_ON, S_UPDATES_OFF,
   S_AUTO_THEME_INFO, S_AUTO_THEME_NOCLOCK,
   S_OUTSIDE, S_OUTSIDE_LABEL, S_POLLEN, S_NOW, S_PAST24, S_TAP_BACK, S_NOT_ENOUGH_DATA,
   S_H24_AGO, S_H18, S_H12, S_H6, S_HNOW,
@@ -306,7 +315,7 @@ struct Settings {
   uint8_t  theme = TM_AUTO;
   uint8_t  lang  = L_PL;
   bool     rude  = false;
-  uint8_t  lcdMode = 0;           // display driver mode A-D, see display.ino
+  uint8_t  lcdMode = 0;           // display driver mode A-C, see display.ino
 } settings;
 
 // ============================================================================
@@ -438,6 +447,7 @@ void setup() {
     bootToTest = 0;
     goTo(SCR_TEST);
   }
+  dispCommit();                            // put the first screen up before the backlight comes on
   wasNight = isNightNow();
   if (wasNight && screen != SCR_TEST) screenOff = true;   // restarted overnight: stay dark until touched
   else          setBacklight(true);
@@ -460,6 +470,7 @@ void setup() {
   lastRetry = lastStatus = lastHourTick = lastHistPush = lastTrendPush = millis();
   lastInteraction = millis();
   renderMain();
+  dispCommit();
 }
 
 void loop() {
@@ -590,6 +601,7 @@ void loop() {
     goTo(SCR_MAIN);
   }
 
+  dispCommit();                            // show whatever this pass drew, all at once
   delay(5);
 }
 
@@ -610,7 +622,7 @@ void loadSettings() {
   settings.theme          = prefs.getUChar("theme", TM_AUTO);
   settings.lang           = prefs.getUChar("lang", L_PL);
   settings.rude           = prefs.getBool("rude", false);
-  settings.lcdMode        = prefs.getUChar("lcd4", 0) & 3;   // new key: earlier test modes meant something else
+  settings.lcdMode        = prefs.getUChar("lcd5", 0) % 3;   // new key: earlier test modes meant something else
   if (settings.night >= NIGHT_PRESET_COUNT) settings.night = NIGHT_DEFAULT;
   if (settings.style >= ST_COUNT)           settings.style = ST_GLANCE;
   if (settings.theme >= TM_COUNT)           settings.theme = TM_AUTO;
@@ -630,6 +642,6 @@ void saveSettings() {
   prefs.putUChar("theme", settings.theme);
   prefs.putUChar("lang", settings.lang);
   prefs.putBool("rude", settings.rude);
-  prefs.putUChar("lcd4", settings.lcdMode);
+  prefs.putUChar("lcd5", settings.lcdMode);
   dispAfterFlashWrite();                   // flash writes can upset the screen feed
 }
